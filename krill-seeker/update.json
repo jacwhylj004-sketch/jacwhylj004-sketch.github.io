@@ -1,0 +1,78 @@
+{
+ "build": 2,
+ "name": "1.1",
+ "shell": 1,
+ "notes": "An Update button and a page of this week's stories",
+ "files": [
+  {
+   "path": "index.html",
+   "sha256": "5a545cfae3b24440632dc11b9c9d54c19e95db1109bc45220628363d131c0956",
+   "size": 1249
+  },
+  {
+   "path": "version.json",
+   "sha256": "711922248bfe8d826ec0493833f7ad8ee9259ff226b23bd254374822dce26bc6",
+   "size": 96
+  },
+  {
+   "path": "fonts.css",
+   "sha256": "03e987cf1b62a5dfff23bb9a5288ecbb4a3e3e72b0997e0232a2f33b4ca02559",
+   "size": 60688
+  },
+  {
+   "path": "style.css",
+   "sha256": "cb0855d153ecb72f5c90584408fbe0c159ff2f077b08c54a08d144c0c7f5a2f1",
+   "size": 18225
+  },
+  {
+   "path": "bank.js",
+   "sha256": "bb31b6a53fc9fd58b0b994fb8f59f45b2ce680e2cf7281ea9f47094d07b85d86",
+   "size": 66814
+  },
+  {
+   "path": "bank2.js",
+   "sha256": "850ff239750bef02a7f17dd09a6236b5b7138f9e8be7887f532b8e88f499ebf7",
+   "size": 102756
+  },
+  {
+   "path": "bank3.js",
+   "sha256": "774bcf32904d1cc36453d47c81743ec9ec55024e11c18990afddf183bb56bfae",
+   "size": 54791
+  },
+  {
+   "path": "gen.js",
+   "sha256": "b3fba5bf38c3dd3a6cdc9b06c4235cc000fafb6ebb0db11dfab9422c5f8d425d",
+   "size": 416544
+  },
+  {
+   "path": "talk.js",
+   "sha256": "d915ce41862ee46fae085269769ef8a75e7d1a1f536b5d3d4a9c5098e45f54eb",
+   "size": 47777
+  },
+  {
+   "path": "talk2.js",
+   "sha256": "0492673b595687eb495b8a719ef3e54b9fa8418eabf6ff0c1182e966420f8e90",
+   "size": 78619
+  },
+  {
+   "path": "deep.js",
+   "sha256": "dd82d346ef00de0e554aa50de212917267ca36e895e48c3b55d72a23a3b12044",
+   "size": 74697
+  },
+  {
+   "path": "week.js",
+   "sha256": "8fd22fe6c68af47c630f12f96f857c844b9bb7713ab1808c96176faafd9e7d4a",
+   "size": 14263
+  },
+  {
+   "path": "art.js",
+   "sha256": "29a890ec968111ea450523cc4d68fc012d2d71205b15f5d962c5b5e107ea6596",
+   "size": 30230
+  },
+  {
+   "path": "app.js",
+   "sha256": "e419d6a6ad42ac0ba96f7912e86aeaf5564bdddd3cc661253468a2aeb62eed17",
+   "size": 53797
+  }
+ ]
+}
