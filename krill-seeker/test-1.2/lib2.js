@@ -33,7 +33,7 @@ function find(text,p,k){
       const f=score(text,p);h=f===null||f<-.6?null:rows.find(r=>r.core.some(x=>x.length>2&&w.length-x.split(' ').length<=2&&(' '+c).endsWith(' '+x)));if(h)return h}}}
   if(!g.includes(' ')&&norm(text)===text.toLowerCase().trim()&&!text.trim().includes(' ')&&usual(text)>=3)return null; /* a real word, not a slip of the keys */
   const max=g.length>=10?2:g.length>=5?1:0;let best=null,bd=max+1,tie=false;if(!max)return null;
-  for(const r of rows){const m=r.more?g.length>=12?2:g.length>=6?1:0:max;for(const a of r.all){if(a.length<5||a[0]!==g[0]||Math.abs(a.length-g.length)>m)continue;const d=dist(g,a);if(d>m)continue;if(d<bd){bd=d;best=r;tie=false}else if(d===bd&&best!==r&&best.all[0]!==a)tie=true}}
+  for(const r of rows){const m=r.more?g.length>=12?2:g.length>=6?1:0:max;for(const a of r.all){if(a.length<5||a[0]!==g[0]||Math.abs(a.length-g.length)>m)continue;const d=dist(g,a);if(d>m||a.replace(/\D/g,'')!==g.replace(/\D/g,''))continue;if(d<bd){bd=d;best=r;tie=false}else if(d===bd&&best!==r&&best.all[0]!==a)tie=true}}
   return bd<=max&&(!tie||k!=='dive')?best:null;
 }
 
@@ -166,7 +166,7 @@ const RULES={"Name a bird that can't fly":[/flightless/i,0,0,""],
 "Name a board game":[/board games?|tabletop game|abstract strategy|tile-based|mancala|Board games|dice game|board wargame|party game|deduction game/i,/person|player|video game$|company|designer|publisher|film|show|card game$/i,0,"board game"],
 "Name a position in football, rugby or cricket":[/(position|fielding|player who|role).{0,150}(football|rugby|cricket|soccer|field)|(football|rugby|cricket|soccer).{0,120}position|positions|cricket fielding|Cricket (terminology|captaincy)/i,/^(English|Scottish|Welsh|Irish|Indian|Australian|French) .{0,30}player|person|footballer|American football/i,0,"football rugby cricket position"],
 "Name a yoga pose, gym exercise or stretch":[/\basanas?\b|yoga|exercises?|stretch|weight training|calisthenic|Asanas|strength training|bodyweight/i,/person|company|film|book|equipment|machine|song|school|drug|teacher/i,0,"exercise yoga"],
-"Name a video game series":[/video games?.{0,20}(series|franchise)|(series|franchise) of .{0,40}(video )?games|Video game (franchises|series)|video games?/i,/person|company|developer|publisher|console|studio|designer|character|film$|magazine|website|genre|museum/i,0,"video game series"],
+"Name a video game series":[/video games?.{0,20}(series|franchise)|(series|franchise) of .{0,40}(video )?games|Video game (franchises|series)|\d{4} video game|video game.{0,40}(developed|created|series)/i,/person|company|developer|publisher|console|studio|designer|character|film$|magazine|website|genre|museum/i,0,"video game series"],
 "Name a Disney animated film":[/Disney.{0,120}(animated|animation|film)|animated.{0,120}Disney|Walt Disney Animation Studios films|Disney animated/i,/person|character|Pixar|television|short|series|song|soundtrack|video game|ride|DreamWorks|live.action/i,0,"Disney animated film"],
 "Name a character from The Simpsons":[/Simpsons/i,/voice|actor|actress|episode|writer|album|game|film|book|season|song|comic/i,0,"The Simpsons character"],
 "Name a character from Harry Potter":[/Harry Potter/i,/actor|actress|film|video game|book|novel|location|spell|author|school|soundtrack|song|object/i,0,"Harry Potter character"],
@@ -220,7 +220,7 @@ async function ask1(q,signal){const r=await fetch(WIKI+encodeURIComponent(q),{si
 const PEOPLE1=/composer|author|winner|famous band|king or queen|emperor|explorer|scientist|pharaoh/;
 function judge(text,p,pages){
   const rule=RULES[p.q];if(!rule)return null;table(p,'dive');const own=made.own,g=squash(norm(text)),c=core(text,own);
-  const same=t=>{const b=t.replace(/ \(.*\)$/,''),s=squash(norm(b));if(s===g)return 3;if(OTHER.test(g))return 0;if(c.length>2&&core(b,own)===c)return 2;const w=norm(text).split(' '),t2=norm(b).split(' ');if(PEOPLE.test(p.q)&&(w.length>1?w[0]===t2[0]&&w[w.length-1]===t2[t2.length-1]:t2.length>1&&w[0].length>4&&(t2[0]===w[0]||t2[t2.length-1]===w[0])))return 1.5;const m=g.length>=10?2:g.length>=6?1:0;return m&&s[0]===g[0]&&dist(s,g)<=m?1:0};
+  const same=t=>{const b=t.replace(/ \(.*\)$/,''),s=squash(norm(b));if(s===g)return 3;if(OTHER.test(g))return 0;if(c.length>2&&core(b,own)===c)return 2;const w=norm(text).split(' '),t2=norm(b).split(' ');if(PEOPLE.test(p.q)&&(w.length>1?w[0]===t2[0]&&w[w.length-1]===t2[t2.length-1]:t2.length>1&&w[0].length>4&&(t2[0]===w[0]||t2[t2.length-1]===w[0])))return 1.5;const m=g.length>=10?2:g.length>=6?1:0;return m&&s[0]===g[0]&&s.replace(/\D/g,'')===g.replace(/\D/g,'')&&dist(s,g)<=m?1:0};
   let best=null;
   for(const a of pages){
     const names=[a.title,a.redirecttitle].filter(Boolean),fit=Math.max(...names.map(same));if(!fit||a.categories?.some(x=>/disambiguation/i.test(x.title)))continue;
