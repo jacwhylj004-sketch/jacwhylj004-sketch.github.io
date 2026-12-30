@@ -1,8 +1,8 @@
 {
- "build": 3,
- "name": "1.2",
+ "build": 4,
+ "name": "1.3",
  "shell": 1,
- "notes": "Closer to the real games, thousands more accepted answers, and niche ones get checked",
+ "notes": "Spelling mistakes are accepted, slower dives and climbs, and much more detailed scenery",
  "files": [
   {
    "path": "index.html",
@@ -11,8 +11,8 @@
   },
   {
    "path": "version.json",
-   "sha256": "c77723e97ae28c072dfc5881cb6e9997345d8630cfb4c753d44b5dc42b2854c3",
-   "size": 131
+   "sha256": "12163a69f799baa79ca9c8da6750a26d8bfe547c111e285ff27ebda19cd3f98b",
+   "size": 133
   },
   {
    "path": "fonts.css",
@@ -21,8 +21,8 @@
   },
   {
    "path": "style.css",
-   "sha256": "c658842d512406b76a503cc0d95803a81974578d064abfd8165fa6122053fe24",
-   "size": 23987
+   "sha256": "c8146353568d8e5753754cbdc047c9864777f0feb6bbe10c4e02f2822f4d4a62",
+   "size": 26647
   },
   {
    "path": "bank.js",
@@ -71,13 +71,13 @@
   },
   {
    "path": "art.js",
-   "sha256": "e47227a5fcf51018c803710c48d54027ed8fcd00c7f223311b541a9608eb0e4f",
-   "size": 41398
+   "sha256": "65938d4f675562d82c2e8e6e15ef5a32dec213da5b4e2d43ab68e4e110e8c6a6",
+   "size": 78326
   },
   {
    "path": "app.js",
-   "sha256": "4c5ff4c2a43516c3dc2a08b319ec1bf51dcac88ea0466a611fa4efbfa79f5ca7",
-   "size": 106169
+   "sha256": "b32ec6f53dc77d9c1a4666f8de416626f9704151028d93bc85c5138f85b028c0",
+   "size": 118352
   },
   {
    "path": "words.js",

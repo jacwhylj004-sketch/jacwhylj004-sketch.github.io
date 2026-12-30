@@ -50,7 +50,7 @@ const sfx={
   tap(){tone(520,0,.05,{vol:.03})},count(){tone(440,0,.08,{vol:.04})},go(){tone(660,0,.07);tone(990,.07,.12)},tick(){tone(1100,0,.03,{vol:.03})},
   no(){tone(180,0,.12,{vol:.05});tone(140,.09,.16,{vol:.05})},
   dive(n,d=1){hiss(0,d,.16,1800,240);tone(420,0,d,{type:'triangle',vol:.07,to:90});for(let i=0;i<n*2+3;i++)tone(500+Math.random()*700,.2+i*d/(n*2+4),.07,{type:'sine',vol:.05,to:1500})},
-  climb(){hiss(0,.9,.09,500,2600);tone(200,0,.95,{type:'triangle',vol:.07,to:880})},
+  climb(d=1){hiss(0,d,.09,500,2600);tone(200,0,d,{type:'triangle',vol:.07,to:880});for(let i=0;i<5;i++)tone(520*2**(i/5),.4+i*d/6,.06,{type:'sine',vol:.03})},
   fall(){tone(300,0,.4,{type:'triangle',vol:.07,to:80})},
   prize(n){[0,4,7,12,16].slice(0,n+1).forEach((s,i)=>tone(392*2**(s/12),i*.08,.2,{vol:.05}))},
   flip(){[0,3,7,10,12].forEach((s,i)=>tone(330*2**(s/12),i*.045,.08,{vol:.035}))},
@@ -72,14 +72,15 @@ function ruler(){
   const k=ART.st.k,dive=k==='dive',H=innerHeight,m=ART.st.m,want=new Map(),add=(key,at,cls,html)=>{const y=Math.round(ART.yOf(at));if(y>-20&&y<H+20)want.set(key,[y,cls,html])};
   if(dive){const c=Math.round(m/100)*100;for(let d=Math.max(0,c-900);d<=Math.min(7000,c+900);d+=100)if(Math.abs(d-m)>7)add('n'+d,d,'mk',(d?'-':'')+num(d)+'m')}else for(const d of LEVELS)if(Math.abs(ART.yOf(d)-ART.yOf(m))>13)add('n'+d,d,'mk',num(d)+'m');
   const res=G?.phase==='result';SIGNS[k].forEach(([d,t],i)=>{const y=ART.yOf(d)/H;if(!res||y<.38||y>.8)add('s'+i,d,'sign '+(i%2?'r':'l'),t)});
-  if(G?.lines)for(const[d,n,p,c]of G.lines)add('t'+p,d,'tl" style="--tc:'+c,`<span>${n} · ${p}</span>`);
+  if(G?.lines)for(const[d,n,p,c]of G.lines)add('t'+p,d,'tl" style="--tc:'+c,`<span><img src="${ART.icon(n)}" alt="">${n} · ${p}</span>`);
+  if(G?.cross)for(const l of G.cross)if(!l[2]&&m>=l[0]-1){l[2]=1;const y=ART.yOf(l[0]),e=rulerOn.get('t'+(G.lines.find(x=>x[0]===l[0])||[])[2]);e?.classList.add('lit');for(let i=0;i<5;i++)ART.burst(innerWidth*(.12+i*.17),y,l[1],1);tone(520+G.cross.indexOf(l)*110,0,.09,{type:'sine',vol:.05})}
   add('you',m,'you',dive?'YOU':num(m)+'m');
   for(const[key,e]of rulerOn)if(!want.has(key)){e.remove();rulerOn.delete(key)}
   for(const[key,[y,cls,html]]of want){let e=rulerOn.get(key);if(!e){box.insertAdjacentHTML('beforeend',`<div class="${cls}">${html}</div>`);e=box.lastChild;rulerOn.set(key,e)}else if(key==='you'&&!dive&&e.textContent!==html)e.textContent=html;e.style.transform=`translateY(${y}px)`}
   if(dive){box.style.setProperty('--y',Math.round(ART.yOf(0))%20+'px');box.style.setProperty('--top',Math.max(0,Math.round(ART.yOf(0)))+'px')}
 }
 let shownM='';
-ART.st.tick=()=>{ruler();const v=num(ART.st.m)+'m';for(const e of $$('[data-m]'))if(e.textContent!==v)e.textContent=v};
+ART.st.tick=()=>{ruler();const v=num(ART.st.m)+'m';for(const e of $$('[data-m]'))if(e.textContent!==v)e.textContent=v;const g=$('.gem');if(g)ART.beast(g,g.dataset.b,ART.st.t)};
 const tabs=on=>{$('#tabs').hidden=!on;for(const b of $$('#tabs button')){if(b.dataset.go===on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}};
 const looks=()=>document.body.classList.toggle('noscan',!S.scan);
 
@@ -173,7 +174,8 @@ function table(p,k){
   made={key,rows,own};return rows;
 }
 const banned=(p,g)=>!!p.no&&p.no.split(',').some(n=>n&&squash(norm(n))===g);
-function find(text,p,k){
+function find(text,p,k){const h=exact(text,p,k);if(h||p.exact||banned(p,squash(norm(text))))return h;const s=slip(text,p,k);return s&&s.sure?s.row:null}
+function exact(text,p,k){
   if(p.exact){const w=norm(text).replace(/ /g,'');for(let i=0;i<5;i++)if((','+p.t[i]+',').includes(','+w+','))return{name:w,tier:i};return null}
   const g=squash(norm(text));if(!g)return null;
   const rows=table(p,k),hit=rows.find(r=>r.all.includes(g));if(hit)return hit;
@@ -183,12 +185,69 @@ function find(text,p,k){
     if(k==='dive'&&PEOPLE.test(p.q)&&!c.includes(' ')&&c.length>3){const any=/character|superhero/.test(p.q),h=rows.find(r=>r.core.some(x=>{const w=x.split(' ');return w.length>1&&(any?w.includes(c):w[w.length-1]===c)}));if(h)return h}
     if(k!=='dive'){const w=c.split(' ');if(w.length>1){const s=[...w].sort().join(' ');let h=rows.find(r=>r.core.some(x=>x.includes(' ')&&x.split(' ').sort().join(' ')===s));if(h)return h;
       const f=score(text,p);h=f===null||f<-.6?null:rows.find(r=>r.core.some(x=>x.length>2&&w.length-x.split(' ').length<=2&&(' '+c).endsWith(' '+x)));if(h)return h}}}
-  if(!g.includes(' ')&&norm(text)===text.toLowerCase().trim()&&!text.trim().includes(' ')&&usual(text)>=3)return null; /* a real word, not a slip of the keys */
-  const max=g.length>=10?2:g.length>=5?1:0;let best=null,bd=max+1,tie=false;if(!max)return null;
-  for(const r of rows){const m=r.more?g.length>=12?2:g.length>=6?1:0:max;for(const a of r.all){if(a.length<5||a[0]!==g[0]||Math.abs(a.length-g.length)>m)continue;const d=dist(g,a);if(d>m||a.replace(/\D/g,'')!==g.replace(/\D/g,''))continue;if(d<bd){bd=d;best=r;tie=false}else if(d===bd&&best!==r&&best.all[0]!==a)tie=true}}
-  return bd<=max&&(!tie||k!=='dive')?best:null;
+  return null;
 }
-
+/* ---------- spelling ---------- */
+const VOW='aeiouy',LIKE=['ckq','sz','sc','gj','fv','mn','dt','bp','xz','iy','uw','lr'],NEXT={};['qwertyuiop','asdfghjkl','zxcvbnm'].forEach((r,y,R)=>[...r].forEach((c,x)=>NEXT[c]=(r[x-1]||'')+(r[x+1]||'')+(R[y-1]?(R[y-1][x]||'')+(R[y-1][x+1]||''):'')+(R[y+1]?(R[y+1][x-1]||'')+(R[y+1][x]||''):'')));
+const digit=c=>c>='0'&&c<='9';
+const SWAP={};for(let i=97;i<123;i++)for(let j=97;j<123;j++){const a=String.fromCharCode(i),b=String.fromCharCode(j);SWAP[a+b]=a===b?0:VOW.includes(a)&&VOW.includes(b)?.5:LIKE.some(l=>l.includes(a)&&l.includes(b))?.6:NEXT[a].includes(b)?.75:1}
+/* what it costs to have one letter too many or too few */
+const extra=(s,i)=>{const c=s[i];return digit(c)?9:c===s[i-1]||c===s[i+1]?.35:c==='h'||c==='e'&&i===s.length-1||c==='u'&&/[gq]/.test(s[i-1]||'')||i===0&&/^(kn|wr|wh|ps|gn|pn)/.test(s)?.5:VOW.includes(c)?.7:.9};
+/* edit distance where easy slips (doubled letters, swapped letters, a wrong vowel, a letter that sounds the same) count for less */
+function slips(a,b,stop=9){
+  let q=null,p=[0];for(let j=1;j<=b.length;j++)p[j]=p[j-1]+extra(b,j-1)+(j===1&&extra(b,0)>.5?.3:0);
+  for(let i=1;i<=a.length;i++){const n=[p[0]+extra(a,i-1)+(i===1&&extra(a,0)>.5?.3:0)];let low=n[0];
+    for(let j=1;j<=b.length;j++){const x=a[i-1],y=b[j-1];let w=x===y?0:SWAP[x+y]??9;if(w>.6&&(i===1&&j===1))w+=.35;
+      let v=Math.min(p[j-1]+w,p[j]+extra(a,i-1),n[j-1]+extra(b,j-1));if(q&&i>1&&j>1&&x!==y&&x===b[j-2]&&a[i-2]===y)v=Math.min(v,q[j-2]+(digit(x)||digit(y)?9:.55));n[j]=v;if(v<low)low=v}
+    if(low>stop)return 9;q=p;p=n}
+  return p[b.length];
+}
+/* roughly how it sounds, for "farmacy" and "nite" */
+const said=w=>w.replace(/^(kn|gn|pn)/,'n').replace(/^wr/,'r').replace(/^ps/,'s').replace(/^pt/,'t').replace(/^wh/,'w').replace(/(ey|ie|y)$/,'i').replace(/ph/g,'f').replace(/tch/g,'ch').replace(/igh/g,'i').replace(/gh/g,'').replace(/ck/g,'k').replace(/sc(?=[eiy])/g,'s').replace(/c(?=[eiy])/g,'s').replace(/c(?!h)/g,'k').replace(/qu/g,'kw').replace(/x/g,'ks').replace(/[tsc]i(on|an|al|ous)/g,'sh$1').replace(/mb(?=$|er|ing)/g,'m').replace(/eau|oa|ow/g,'o').replace(/ee|ea|ie|ei/g,'i').replace(/ai|ay|ey/g,'e').replace(/oo|ou|ew|ue/g,'u').replace(/dge?/g,'j').replace(/(.)\1/g,'$1').replace(/(.{2})e$/,'$1');
+const room=n=>n<3?0:n===3?.56:Math.min(3.4,n*.25-.1);
+/* real words that get swapped for each other */
+const TWINS=new Map();'bear bare,hair hare,dear deer,whale wail,plane plain,sole soul,muscle mussel,leek leak,beet beat,pear pair,stationary stationery,mail male,meat meet,sail sale,sun son,night knight,steak stake,bread bred,current currant,mousse moose,cereal serial,colonel kernel,aisle isle,berth birth,brake break,berry bury,queue cue,dough doe,fir fur,flea flee,horse hoarse,lightning lightening,maize maze,naval navel,pail pale,peace piece,peak peek,pole poll,prey pray,principal principle,rain reign rein,ring wring,road rode,roll role,root route,rose rows,sauce source,sea see,sew sow,shoe shoo,stairs stares,steel steal,sweet suite,tail tale,tea tee,tide tied,toe tow,vein vain,waist waste,weight wait,week weak,wine whine,witch which,wood would,yolk yoke,board bored,plumber plummer,chord cord,duct ducked,ceiling sealing,cell sell,cheque check,draught draft,tyre tire,grey gray,lose loose,breath breathe,clothes close cloths,quiet quite,angel angle,desert dessert,flower flour,heel heal,hole whole,key quay,mist missed,nose knows,pore pour,thyme time,throne thrown,write right rite,wrist rest,blue blew,bean been,boar bore,bough bow,buy by,cent scent sent,creak creek,dye die,fair fare,feet feat,gorilla guerrilla,grate great,groan grown,hall haul,hear here,heard herd,higher hire,hour our,knead need,knot not,lane lain,leaver lever,loan lone,made maid,mane main,medal meddle,metal mettle,miner minor,mourning morning,nun none,oar ore,pain pane,pause paws,pedal peddle,plaice place,profit prophet,sight site cite,slay sleigh,sore soar,stile style,swede suede,tern turn,threw through,vale veil,wear where,weather whether,bizarre bazaar,canvas canvass,carrot carat,complement compliment,council counsel,crews cruise,cymbal symbol,lama llama,martial marshal,palate palette pallet,pigeon pidgin,sweat sweet,diner dinner,planning planing,bath bathe,cloth clothe,accept except,advise advice,practise practice,coma comma,personal personnel,costume custom,sherbet sherbert,cola kola,chilli chilly chili,beech beach,bach back,oak oke,thames tems temms,handel handle,roquefort rockford,leicester lester,worcester wooster,gloucester gloster,edinburgh edinborough,cockerel cockrel,choir quire,sleigh slay,wales whales,greece grease,turkey turky,hungary hungry,chile chilly,crane crain,martin marten,mite might,moor more,bald balled,ball bawl,bell belle,bolder boulder,bridal bridle,cast caste,chews choose,coarse course,core corps,cygnet signet,ferry fairy,file phial,foul fowl,gate gait,gilt guilt,hart heart,jam jamb,kiwi keewee,links lynx,manner manor,moat mote,mussels muscles,pi pie,pleas please,quarts quartz,rap wrap,sari sorry,seam seem,shore sure,sink sync,spade spayed,stake steak,tic tick,vial vile,ware wear,wales wails,yew ewe you,lion lyon line,bouquet bookay,moustache mustache,pyjamas pajamas,jewellery jewelry,colour color,doughnut donut,neighbours neighbors,aeroplane airplane,aluminium aluminum,razor raser,yoghurt yogurt,omelette omelet,ketchup catsup,whisky whiskey,kerb curb,mum mom,mould mold,plough plow,programme program,theatre theater,sulphur sulfur,caesium cesium,woollen woolen,axe ax,buses busses,queues ques cues,honey hunny,work wok,price prise,prices prises,caramel carmel,weather wether,shears sheers shares,rhinoceros rhino rinoceros rhinocerous,hippopotamus hippo hipopotamus hippopotamous,crocodile croc,alligator gator,chimpanzee chimp,orangutan orangutang orangatang,telephone phone,television tv telly,bicycle bike,motorcycle motorbike,refrigerator fridge,aeroplane plane,aircraft plane,photograph photo,examination exam,gymnasium gym,sofa settee couch,trousers pants,jumper sweater,autumn fall,rubbish trash garbage,taxi cab,lorry truck,holiday vacation,film movie,biscuit cookie,sweets candy,nappy diaper,torch flashlight,tap faucet,pavement sidewalk,petrol gas,football soccer,maths math,mathematics maths,advertisement advert ad,laboratory lab,veterinarian vet,doctor gp,doctor doc,grandmother grandma gran granny nan,grandfather grandad grandpa,mother mum,father dad,rabbit bunny,fireman firefighter,postman mailman,medicine medication meds,spectacles glasses,luggage baggage,wardrobe closet,dustbin bin,vacuum hoover,influenza flu,bra brassiere,racket racquet'.split(',').forEach(l=>{const w=l.split(' ');w.forEach(x=>TWINS.set(x,(TWINS.get(x)||[]).concat(w)))});
+/* other ways to read it when some words have a twin: "red lester" is "red leicester" */
+const twins=t=>{const w=t.split(' '),o=[];w.forEach((x,i)=>{const s=stem(x),l=TWINS.get(x)||TWINS.get(s);if(l)for(const y of l)if(y!==x&&y!==s)o.push([...w.slice(0,i),y,...w.slice(i+1)].join(' '))});return o};
+/* every answer on every list: if you typed one of those, you meant it */
+let known=null;const far=new Set();
+const isKnown=g=>{if(!known){known=new Set();const put=(l,i,x,m)=>{for(const n of (l||'').split(/[,|]/)){const s=squash(norm(n.split('=')[0]));if(s){if(m===far&&!known.has(s))far.add(s);known.add(s)}}},more=l=>put(l,0,0,far);for(const p of DIVE)if(!p.exact)p.t.forEach(put);for(const p of CLIMB){put(p.b);put(p.x)}if(typeof MORE==='object'){Object.values(MORE.d).forEach(more);Object.values(MORE.c).forEach(more)}}return known.has(g)};
+let rival=null;
+const rivals=()=>rival||(isKnown(''),rival=[...new Set([...known].filter(a=>a.length>3&&a.length<18&&!far.has(a)).concat(typeof WORDS==='object'?WORDS.w.split(' ').filter((w,i)=>w.length>3&&zipf(i)>=3.2):[]))]);
+const real=w=>w.length>2&&usual(w)>=3;
+/* the nearest answer on this question's lists. "sure" means take it, otherwise ask */
+function slip(text,p,k){
+  if(p.exact)return null;const t=norm(text),g=squash(t),words=t.split(' '),n=g.length;if(n<3||n>40)return null;
+  for(const o of twins(t)){const h=exact(o,p,k);if(h)return{row:h,sure:true,x:0}}
+  const rows=table(p,k),one=words.length===1,mine=one&&(real(t)||isKnown(g)),c=core(text,made.own).replace(/ /g,''),sg=said(g),lim=room(n);let best=null,two=9;
+  if(mine||isKnown(g))return null;
+  for(const r of rows){let d=9,L=lim;
+    {
+      const cut=lim*(n>4?1.45:1)*(r.more?.85:1);
+      for(const a of r.all){if(a.length<3||Math.abs(a.length-n)>4)continue;let e=slips(g,a,cut);const sa=said(a);if(e>.3&&sg.length>2)e=Math.min(e,sg===sa?.3+e*.35:slips(sg,sa,cut)+.35);if(e<d)d=e}
+      if(d>lim&&c.length>3&&c!==g)for(const a0 of r.core){const a=a0.replace(/ /g,''),q=room(c.length);if(a.length<4||Math.abs(a.length-c.length)>4)continue;const e=slips(c,a,q);if(e<=q&&e+.2<d){d=e+.2;L=q+.2}}
+      if(r.more)d*=1.18}
+    if(d>=9)continue;const x=d/L+(r.all.some(a=>a[a.length-1]===g[n-1])?0:.12);
+    if(!best||x<best.x){if(best&&best.row.name!==r.name)two=best.x;best={x,row:r,d,L}}else if(x<two&&r.name!==best.row.name)two=x}
+  if(!best||best.x>(n>4?1.45:1))return null;
+  let doubt=false;
+  // is it nearer to something that belongs elsewhere? "zylophone" is not a saxophone
+  if(best.x>.3){const stop=best.d-.3;if(stop>0)for(const a of rivals()){if(Math.abs(a.length-n)>3||a[0]!==g[0]&&said(a)[0]!==sg[0])continue;if(Math.min(slips(g,a,stop),sg.length>3&&said(a)===sg?.35:9)<=stop&&!best.row.all.includes(a)){if(best.x>.8)return null;doubt=true;break}}}
+  // in a phrase, a real word that is simply a different word is not a slip
+  let odd=false;
+  if(!one){const to=norm(best.row.name).split(' ').concat(best.row.all);for(const w of words){if(SMALL.has(w)||!real(w))continue;if(to.some(x=>stem(x)===stem(w)||x.includes(w)||w.length>4&&x[0]===w[0]&&slips(w,x,1.1)<=(w.length>5?1.05:.75)))continue;odd=true}
+    if(odd&&best.x>.75)return null}
+  return{row:best.row,sure:best.x<=1&&(!odd||best.x<=.2)&&!doubt&&(two-best.x>.16||two>1),x:best.x};
+}
+/* mend a word the map doesn't know, for Noillirk answers that are on no list */
+let vocab=null;
+function mend(text){
+  const m=wordMap();if(!m)return null;if(!vocab)vocab=WORDS.w.split(' ').map((w,i)=>[w,i]).filter(([w,i])=>w.length>3&&zipf(i)>=(w.length>7?2.2:3));let did=false;
+  const out=norm(text).split(' ').map(w=>{if(w.length<4||DULL.has(w)||m.ix.has(w)&&zipf(m.ix.get(w))>=2.6||m.ix.has(stem(w)))return w;const lim=Math.min(2,room(w.length)),sw=said(w);let b=null,bd=9;
+    for(const[v,i]of vocab){if(Math.abs(v.length-w.length)>2)continue;let e=slips(w,v,lim);if(v[0]===w[0]||e<9){const s=said(v);if(s===sw)e=Math.min(e,.3)}if(e>lim)continue;e+=(6-zipf(i))*.12;if(e<bd){bd=e;b=v}}
+    if(b){did=true;return b}return w});
+  return did?out.join(' '):null;
+}
 const DT=[['Plankton',10,'Nearly everyone says that one.'],['Schooler',30,'Swimming with the crowd.'],['Rare',60,'Not many people get there.'],['Deep Cut',85,'Very few people would say that.'],['One in a Krillion',100,'As rare as they come.']];
 const CLEVER=['Too Clever',15,'It fits, but only on a technicality.'];
 const climbTier=i=>i===0?['Sky High',100,'The number one answer.']:i<4?['Jet Stream',64,`Number ${i+1} on the board.`]:i<9?['Cloud Nine',32,`Number ${i+1} on the board.`]:['Kite',16,'Off the board, but some people say it.'];
@@ -233,6 +292,9 @@ function score(text,p){
   const c=WORDS.lr;return c[0]*d+c[1]*s[0]+c[2]*av(3)+c[3]*av(8)+c[4]*(near.v?dot(near.v,v):0)+c[5];
 }
 function fits(text,p){
+  const m=mend(text),f=fit(text,p);if(!m||f?.ok&&!fit(m,p)?.ok)return f;const h=exact(m,p,'climb');if(h)return{ok:true,name:h.name,tier:h.place>90?OFF[h.off||'kite']:climbTier(h.place),place:h.place};const r=fit(m,p);return r?.ok?r:f;
+}
+function fit(text,p){
   const own=new Set(core(p.q).split(' ')),w=core(text).split(' ').filter(Boolean);if(!w.length||w.every(x=>own.has(x)))return{ok:false};
   const d=score(text,p);if(d===null)return null;
   const name=text[0].toUpperCase()+text.slice(1);return d<.1?{ok:false}:{ok:true,name,tier:d>=1.6&&usual(text)>=4?OFF.kite:d>=.6?OFF.treetop:OFF.grounded};
@@ -368,11 +430,13 @@ const RULES={"Name a bird that can't fly":[/flightless/i,0,0,""],
 const shell2=()=>{try{return typeof AndroidApp==='object'&&!!AndroidApp.shell&&AndroidApp.shell()>=2}catch(e){return false}};
 const canLook=()=>navigator.onLine!==false&&(shell2()||/^http/.test(location.protocol)&&!/\.local$|claude/.test(location.hostname));
 const WIKI='https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&generator=search&gsrlimit=8&gsrprop=redirecttitle&prop=description|categories|extracts|pageviews&exintro=1&explaintext=1&exsentences=2&exlimit=8&cllimit=500&clshow=!hidden&gsrsearch=';
-async function ask1(q,signal){const r=await fetch(WIKI+encodeURIComponent(q),{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('look-up failed');const j=await r.json();if(j.error)throw Error('look-up failed');return(j.query?.pages||[]).sort((a,b)=>a.index-b.index)}
+/* the same, but by title and allowing for typing slips */
+const WIKI2=WIKI.replace('generator=search&gsrlimit=8&gsrprop=redirecttitle','generator=prefixsearch&gpslimit=8&gpsprofile=fuzzy').replace('&gsrsearch=','&gpssearch=');
+async function ask1(q,signal,url=WIKI){const r=await fetch(url+encodeURIComponent(q),{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('look-up failed');const j=await r.json();if(j.error)throw Error('look-up failed');return(j.query?.pages||[]).sort((a,b)=>a.index-b.index)}
 const PEOPLE1=/composer|author|winner|famous band|king or queen|emperor|explorer|scientist|pharaoh/;
 function judge(text,p,pages){
-  const rule=RULES[p.q];if(!rule)return null;table(p,'dive');const own=made.own,g=squash(norm(text)),c=core(text,own);
-  const same=t=>{const b=t.replace(/ \(.*\)$/,'').replace(/city|town|lake|mountain|battle|building/.test(p.q)?/, .*$/:/( & co| motor company| company| motors| shoe| limited| inc)$/i,''),s=squash(norm(b));if(s===g)return 3;if(OTHER.test(g))return 0;if(c.length>2&&core(b,own)===c)return 2;const w=norm(text).split(' '),t2=norm(b).split(' ');if(/currency/.test(p.q)&&w.length===1&&squash(t2[t2.length-1])===g)return 2;if(PEOPLE.test(p.q)&&(w.length>1?w[0]===t2[0]&&w[w.length-1]===t2[t2.length-1]:t2.length>1&&w[0].length>4&&(t2[0]===w[0]||t2[t2.length-1]===w[0])))return 1.5;const m=g.length>=10?2:g.length>=6?1:0;return m&&s[0]===g[0]&&s.replace(/\D/g,'')===g.replace(/\D/g,'')&&dist(s,g)<=m?1:0};
+  const rule=RULES[p.q];if(!rule)return null;table(p,'dive');const own=made.own,g=squash(norm(text)),c=core(text,own),slack=g.length>4&&!isKnown(g)&&!norm(text).split(' ').every(real),lim=room(g.length)*.9;
+  const same=t=>{const b=t.replace(/ \(.*\)$/,'').replace(/city|town|lake|mountain|battle|building/.test(p.q)?/, .*$/:/( & co| motor company| company| motors| shoe| limited| inc)$/i,''),s=squash(norm(b));if(s===g)return 3;if(OTHER.test(g))return 0;if(c.length>2&&core(b,own)===c)return 2;const w=norm(text).split(' '),t2=norm(b).split(' ');if(/currency/.test(p.q)&&w.length===1&&squash(t2[t2.length-1])===g)return 2;if(PEOPLE.test(p.q)&&(w.length>1?w[0]===t2[0]&&w[w.length-1]===t2[t2.length-1]:t2.length>1&&w[0].length>4&&(t2[0]===w[0]||t2[t2.length-1]===w[0])))return 1.5;return slack&&s.length>3&&slips(g,s,lim)<=lim?1:0};
   let best=null;
   for(const a of pages){
     const names=[a.title,a.redirecttitle].filter(Boolean),fit=Math.max(...names.map(same));if(!fit||a.categories?.some(x=>/disambiguation/i.test(x.title)))continue;
@@ -385,6 +449,7 @@ function judge(text,p,pages){
 async function lookUp(text,p,signal){
   const rule=RULES[p.q];if(!rule)return null;let r=judge(text,p,await ask1(text,signal));
   if(!r?.ok&&rule[3])r=judge(text,p,await ask1(text+' '+rule[3],signal));
+  if(!r?.ok&&text.length>4&&!norm(text).split(' ').every(real)&&!isKnown(squash(norm(text))))r=judge(text,p,await ask1(text,signal,WIKI2));
   return r;
 }
 
@@ -418,7 +483,7 @@ function startGame(k,mode,{set=null,cat='',date=day()}={}){
 function ask(){
   halt();ART.st.view='ask';ART.st.sonar=false;G.lines=null;G.phase='count';G.left=LIMIT;G.msg='';G.last=null;G.wait=false;const p=promptNow();
   if(G.mode!=='daily'&&!G.set&&!S.seen[G.k].includes(p.q)){S.seen[G.k].push(p.q);save()}
-  drawGame();wait(()=>{table(p,G.k);if(G.k==='climb')score('a',p)},250);let n=3;sfx.count();
+  G.maybe=null;drawGame();wait(()=>{table(p,G.k);if(G.k==='climb')score('a',p)},250);wait(()=>{isKnown('');rivals()},620);let n=3;sfx.count();
   const step=()=>{if(!G||G.phase!=='count')return;n--;if(n>0){sfx.count();const e=$('.count b');if(e)e.textContent=n;wait(step,800)}else{sfx.go();G.phase='ask';$('.count')?.replaceWith(Object.assign(document.createElement('p'),{className:'say',role:'status'}));$('#play').classList.add('live');const d=$('.dial b');if(d)d.textContent=LIMIT;ART.st.sonar=G.k==='dive';live();runClock()}};
   wait(step,800);
 }
@@ -429,17 +494,26 @@ function runClock(){
     const now=performance.now();if(!G||G.phase!=='ask'){clearInterval(tick);return}
     if(!G.wait)G.left-=Math.min(2,(now-t)/1000);t=now;
     const d=$('#play'),s=Math.max(0,Math.ceil(G.left));if(d){$('.dial b').textContent=s;d.style.setProperty('--p',Math.max(0,G.left/LIMIT));d.classList.toggle('low',G.left<6)}
-    if(s<=5&&s<was&&s>0)sfx.tick();was=s;if(G.left<=0)settle(null);
+    if(s<=5&&s<was&&s>0)sfx.tick();was=s;if(G.left<=0){const m=G.maybe;settle(m&&squash(norm($('#guess')?.value||''))===m.g?m.r:null)}
   },100);
 }
-function note(m,ok){G.msg=m;const e=$('.say');if(e){e.textContent=m;e.classList.toggle('ok',!!ok)}}
+function note(m,ok){G.msg=m;const e=$('.say');if(e){e.textContent=m;e.className='say'+(ok?' ok':'')}}
+const landed=(h,k)=>({name:h.name,tier:k==='dive'?DT[h.tier]:h.place>90?OFF[h.off||'kite']:climbTier(h.place),place:h.place});
+/* close to something on the list, but not close enough to be sure: put the right spelling in the box and let the player press again */
+function offer(text,h){
+  const i=$('#guess'),e=$('.say');G.maybe={g:squash(norm(h.name)),r:landed(h,G.k)};sfx.count();buzz(12);if(i){i.value=h.name;i.focus()}
+  if(e){e.className='say maybe';e.innerHTML=`<span>“${esc(text)}” → <b>${esc(h.name)}</b></span><small>submit again to confirm, or edit</small>`}live();
+}
 /* first the lists, then a proper look: Claude where the page has it, otherwise the word map and Wikipedia */
 async function answer(text){
   if(!G||G.phase!=='ask'||G.wait)return;text=text.trim().slice(0,80);if(!text)return;
   const p=promptNow(),g=squash(norm(text)),hit=find(text,p,G.k),inp=$('#guess'),dive=G.k==='dive';if(!g)return;
-  if(hit)return settle({name:hit.name,tier:dive?DT[hit.tier]:hit.place>90?OFF[hit.off||'kite']:climbTier(hit.place),place:hit.place});
-  const no=()=>{sfx.no();buzz(30);note(dive?`"${text}": not a match. try again`:`"${text}" was not accepted`);if(inp){inp.select();inp.focus()}};
+  if(G.maybe&&G.maybe.g===g)return settle(G.maybe.r);
+  if(hit)return settle(landed(hit,G.k));
+  const close=slip(text,p,G.k);
+  const no=()=>{if(close)return offer(text,close.row);sfx.no();ART.fizz();buzz(30);note(dive?`"${text}": not a match. try again`:`"${text}" was not accepted`);if(inp){inp.select();inp.focus()}};
   if(p.no&&p.no.split(',').some(n=>squash(norm(n))===g)||p.full&&!sample)return no();
+  if(close&&close.x<1)return offer(text,close.row);
   const key=p.q+'|'+g,old=S.ruled[key];if(old)return old.t?settle({name:old.n,tier:dive?DT[old.t-1]:OFF[old.t],checked:1}):no();
   const me=G,q=G.i,ab=new AbortController(),to=setTimeout(()=>ab.abort(),sample&&S.judge?60000:9000);let r=null,err=null;
   if(sample&&S.judge||dive&&S.look&&canLook()){G.wait=true;note('checking...',1);live();
@@ -448,7 +522,7 @@ async function answer(text){
   else{clearTimeout(to);if(!dive)r=fits(text,p)}
   if(err?.code==='not_granted'){S.judge=false;save()}
   if(r?.ok){const t=dive?DT.indexOf(r.tier)+1:Object.keys(OFF).find(k=>OFF[k]===r.tier);if(t)S.ruled[key]={n:r.name,t};return settle({name:r.name,tier:r.tier,place:r.place,checked:1})}
-  if(r&&!err)S.ruled[key]={t:0};
+  if(r&&!err&&!close)S.ruled[key]={t:0};
   const ks=Object.keys(S.ruled);if(ks.length>600)delete S.ruled[ks[0]];
   no();
 }
@@ -461,19 +535,17 @@ function settle(r){
   const over=G.mode==='endless'?G.lives<=0:G.i>=7;G.over=over;
   if(G.mode==='daily')S.days[G.k][G.date]={qs:G.qs,i:G.i,pts:G.pts,log:G.log,done:over};
   if(over){const b=G.mode==='endless'?'endless':G.k;G.record=G.pts>(S.best[b]||0);if(G.record)S.best[b]=G.pts;S.plays++}
-  const was=G.pts-pts,ms=r?Math.round(1100+pts*21):500;if(G.k==='dive'&&r)G.lines=DT.map(t=>[(was+t[1])*DIVE_M,t[0],t[1],TC[t[0]]]);else G.lines=null;
-  save();G.phase='move';ART.st.sonar=false;ART.st.view='mid';drawGame();scene(G.k,metres(),ms);if(r)ART.burst(innerWidth/2,innerHeight*.44,TC[r.tier[0]]);
-  if(r){G.k==='dive'?sfx.dive(Math.round(pts/25),ms/1000):sfx.climb();buzz(15)}else sfx.fall();
-  wait(()=>{G.phase='result';drawGame();if(r)sfx.prize(pts>=85?4:pts>=60?3:pts>=30?2:1)},ms+80);
+  const was=G.pts-pts,dive=G.k==='dive',ms=r?(dive?{10:3200,15:3200,30:3200,60:3300,85:4100,100:5000}:{100:3900,64:3400,32:3300,16:3200,8:3100,4:3000})[pts]||3300:600,hold=r?(dive?{60:350,85:600,100:700}[pts]||220:260):120;if(G.k==='dive'&&r)G.lines=DT.map(t=>[(was+t[1])*DIVE_M,t[0],t[1],TC[t[0]]]);else G.lines=null;
+  save();G.phase='move';ART.st.sonar=false;ART.st.view='mid';ART.st.trail=r?TC[r.tier[0]]:'';drawGame();scene(G.k,metres(),ms);if(r)wait(()=>ART.burst(ART.st.krill.x,ART.st.krill.y,TC[r.tier[0]]),dive?620:300);
+  if(r&&dive)G.cross=G.lines.filter(l=>l[2]<=pts&&l[2]>0).map(l=>[l[0],l[3]]);else G.cross=null;
+  if(r){G.k==='dive'?sfx.dive(Math.round(pts/14),ms/1000):sfx.climb(ms/1000);buzz(15)}else sfx.fall();
+  wait(()=>{G.phase='result';G.cross=null;ART.st.trail='';drawGame();if(r){ART.burst(innerWidth/2,innerHeight*(dive?.4:.33),TC[r.tier[0]],1);if(pts>=60)$('#game').classList.add('jolt')}if(r)sfx.prize(pts>=85?4:pts>=60?3:pts>=30?2:1)},ms+hold);
 }
 function next(){
   if(G.over){G.phase='end';drawGame();return}
   if(G.mode==='endless')G.qs.push(...pick(G.k,1));
   ask();
 }
-/* a small jewel in the colour of the result */
-function gem(c,col,k,pts){const g=c.getContext('2d'),n=c.width=c.height=24;g.fillStyle=col;const r=k==='dive'?[1,3,5,7,8]:[1,2,4,6,8],R=pts>=100?10:pts>=80?9:pts>=60?8:pts>=30?7:5;
-  for(let y=-R;y<=R;y++)for(let x=-R;x<=R;x++){if(Math.abs(x)+Math.abs(y)>R)continue;g.globalAlpha=1;g.fillStyle=Math.abs(x)+Math.abs(y)===R?'#081428':col;g.fillRect(12+x,12+y,1,1);if(Math.abs(x)+Math.abs(y)<R){g.fillStyle=y<0&&x<0?'#fff':y>0?'#000':'#fff';g.globalAlpha=y<0&&x<0?.5:y>0?.22:.12;g.fillRect(12+x,12+y,1,1)}}g.globalAlpha=1;if(pts>=100)for(const[x,y]of[[2,3],[21,4],[3,20],[20,20]]){g.fillStyle='#fff';g.fillRect(x-1,y,3,1);g.fillRect(x,y-1,1,3)}}
 const menuIcon=icon('M1 2h9v1H1zM1 5h9v1H1zM1 8h9v1H1z');
 function drawGame(){
   const dive=G.k==='dive',name=dive?'Krillion':'Noillirk',p=G.phase,cur=p==='move'||p==='result'?G.shown:p==='end'?null:promptNow(),n=p==='move'||p==='result'?G.i:G.i+1,of=G.mode==='endless'?`Prompt ${n}`:`Prompt ${Math.min(7,n)} of 7`;
@@ -484,16 +556,17 @@ function drawGame(){
     :`<div class="hud"><p class="box">Altitude<b data-m></b></p><div class="box mid">${sq}<span>${p==='end'?'Complete':of}</span></div><div class="right">${speaker()}<button id="quit">Quit</button></div></div>`;
   const side='<div class="side" aria-hidden="true"></div>';
   let h='';
-  if(p==='count'||p==='ask')h=`${side}<div class="gap"></div>
-    <div class="ask cut"><p class="lv">${dive?of:esc([G.theme&&!cur.cat?G.theme:cur.cat].filter(Boolean).join(''))||of}</p><h2>${esc(cur.q)}</h2><p class="tip">${dive?'▼ rarer answers sink deeper ▼':'▲ common answers climb higher ▲'}</p></div><div class="spot"></div>
+  const card=()=>`<div class="gap"></div>
+    <div class="ask cut"><p class="lv">${dive?of:esc([G.theme&&!cur.cat?G.theme:cur.cat].filter(Boolean).join(''))||of}</p><h2>${esc(cur.q)}</h2><p class="tip">${dive?'▼ rarer answers sink deeper ▼':'▲ common answers climb higher ▲'}</p></div><div class="spot"></div>`;
+  if(p==='count'||p==='ask')h=`${side}${card()}
     ${p==='count'?'<p class="say count" role="status">clock starting in <b>3</b></p>':`<p class="say" role="status"></p>`}
     <form id="play"><div class="dial" aria-hidden="true"><b>${Math.ceil(G.left)}</b></div><div class="in"><input id="guess" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="80" aria-label="Your answer" placeholder="type one answer…"><i class="time"></i></div><button type="button" id="pass">Pass</button><button id="lock">${dive?'Dive':'Climb'}</button></form>`;
-  if(p==='move'){const t=G.last?TC[G.last.tier[0]]:'#93a7c9';h=`${side}<div class="spot"></div><div class="flown" style="--tc:${t}"><span class="cut">${G.last?`“${esc(G.last.name)}” ${dive?'▼':'▲'}`:'no answer'}</span></div>`}
+  if(p==='move'){const t=G.last?TC[G.last.tier[0]]:'#93a7c9',n=G.last?.tier[1]||0;h=`${side}<div class="dark" style="--a:${dive?n>=85?.86:n>=60?.72:n>=30?.5:.34:0}"></div><div class="bye">${card().replace('class="spot"','class="off"')}<div class="hold"></div></div><div class="spot"></div><div class="flown" style="--tc:${t}"><span class="cut">${G.last?`“${esc(G.last.name)}”${dive?' <i>▼</i>':''}`:dive?'nothing landed':'no lift'}</span></div>`}
   if(p==='result'){
     const r=G.last,q=G.shown,tc=r?TC[r.tier[0]]:'#93a7c9',lit=r?{10:1,15:1,30:2,60:4,85:5,100:6,64:5,32:4,16:3,8:2,4:1}[r.tier[1]]:0;let more='';
     if(dive){const rest=q.t.map((l,i)=>[i,items(l).map(a=>a[0]).filter(x=>x!==r?.name)]);more=`<details class="fold"><summary>Rare answers to remember</summary><ul class="chips">${[...shuffle(rest[4][1]).slice(0,7),...shuffle(rest[3][1]).slice(0,7)].map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`}
     else more=`<details class="fold"><summary>See the board</summary><ol class="board">${items(q.b).map((a,i)=>`<li class="${r&&r.place===i?'me':''}" style="--w:${[100,78,68,60,46,40,35,31,28][i]}%"><span>${i+1}. ${esc(a[0])}</span><span>${climbTier(i)[1]}</span></li>`).join('')}</ol></details>`;
-    h=`${side}<div class="tint" style="--tc:${tc}"></div><div class="spot over-spot"></div><div class="res" style="--tc:${tc}"><canvas class="gem" aria-hidden="true"></canvas><h2 class="tier">${esc(r?r.tier[0]:dive?'No answer':'No lift')}</h2>
+    h=`${side}<div class="tint" style="--tc:${tc}"></div><div class="spot over-spot"></div><div class="res" style="--tc:${tc}"><canvas class="gem" width="48" height="48" data-b="${r?r.tier[0]:dive?'none':'nolift'}" aria-hidden="true"></canvas><h2 class="tier">${esc(r?r.tier[0]:dive?'No answer':'No lift')}</h2>
     ${dive?'':`<div class="meter"><span>Rare</span>${[1,2,3,4,5,6].map(i=>`<i class="${i<=lit?'lit':''}"></i>`).join('')}<span>Common</span></div>`}
     <p class="ans">${r?`“${esc(r.name)}”`:'passed'}</p>${r?`<p class="got"><b>+${r.tier[1]} pts</b> · ${dive?'sink':'up'} ${num(r.tier[1]*unit(G.k))}m</p>`:''}<p class="why">${esc(r?r.tier[2]+(r.checked?' Checked.':''):G.mode==='endless'?`A balloon popped. ${G.lives} left.`:'You stay where you are.')}</p>
     <button class="go" id="next">${G.over?'See how you did':dive?'Descend ▼':'Next ▸'}</button>${more}</div>`;
@@ -505,7 +578,6 @@ function drawGame(){
     <button class="go" data-play="${G.k}-${G.mode==='endless'?'endless':'free'}">Play another</button><div class="row" style="justify-content:center;margin-top:12px"><button id="copy">Copy result</button><button id="quit2">Back to ${name}</button></div></div></div>`;
   }
   app.innerHTML=`<section id="game" class="${G.k} at-${p}">${hud}${h}</section>`;
-  const c=$('.gem');if(c)gem(c,G.last?TC[G.last.tier[0]]:'#5d6f8c',G.k,G.last?.tier[1]||0);
   if(p==='count'||p==='ask'){const f=$('#guess');f.focus({preventScroll:true});window.AndroidApp?.keyboard?.();live()}else if(p==='result')$('#next').focus({preventScroll:true});
   scrollTo(0,0);
 }
@@ -690,5 +762,5 @@ const boot=d=>{
 };
 hot?.snapshot?.(()=>JSON.parse(JSON.stringify({G,theme:G?.set?.theme||'',v:$('#guess')?.value||''})));
 if(hot?.ready)hot.ready(boot);else boot(hot?.data);
-if(location.hostname==='localhost')window.__t={find,DIVE,CLIMB,dailySet,play,next,answer,scene,get G(){return G},get S(){return S}};
+if(location.hostname==='localhost')window.__t={find,slip,DIVE,CLIMB,dailySet,play,next,answer,scene,get G(){return G},get S(){return S}};
 }
