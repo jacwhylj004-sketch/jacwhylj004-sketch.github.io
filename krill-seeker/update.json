@@ -1,28 +1,28 @@
 {
- "build": 2,
- "name": "1.1",
+ "build": 3,
+ "name": "1.2",
  "shell": 1,
- "notes": "An Update button and a page of this week's stories",
+ "notes": "Closer to the real games, thousands more accepted answers, and niche ones get checked",
  "files": [
   {
    "path": "index.html",
-   "sha256": "5a545cfae3b24440632dc11b9c9d54c19e95db1109bc45220628363d131c0956",
-   "size": 1249
+   "sha256": "8a40d9f11ce358d4da82cfa2075217951b4010c24979eb096863f84deb78c34c",
+   "size": 1318
   },
   {
    "path": "version.json",
-   "sha256": "711922248bfe8d826ec0493833f7ad8ee9259ff226b23bd254374822dce26bc6",
-   "size": 96
+   "sha256": "c77723e97ae28c072dfc5881cb6e9997345d8630cfb4c753d44b5dc42b2854c3",
+   "size": 131
   },
   {
    "path": "fonts.css",
-   "sha256": "03e987cf1b62a5dfff23bb9a5288ecbb4a3e3e72b0997e0232a2f33b4ca02559",
-   "size": 60688
+   "sha256": "932778167270caf83dc74561db3caa7960778b8dfa866995e5eb947368634ced",
+   "size": 76669
   },
   {
    "path": "style.css",
-   "sha256": "cb0855d153ecb72f5c90584408fbe0c159ff2f077b08c54a08d144c0c7f5a2f1",
-   "size": 18225
+   "sha256": "c658842d512406b76a503cc0d95803a81974578d064abfd8165fa6122053fe24",
+   "size": 23987
   },
   {
    "path": "bank.js",
@@ -65,14 +65,24 @@
    "size": 14263
   },
   {
+   "path": "more.js",
+   "sha256": "1b63f132010bd2f7d0db610376e9f3a65021f1a2c5866d56955621d5f621f19c",
+   "size": 648880
+  },
+  {
    "path": "art.js",
-   "sha256": "29a890ec968111ea450523cc4d68fc012d2d71205b15f5d962c5b5e107ea6596",
-   "size": 30230
+   "sha256": "e47227a5fcf51018c803710c48d54027ed8fcd00c7f223311b541a9608eb0e4f",
+   "size": 41398
   },
   {
    "path": "app.js",
-   "sha256": "e419d6a6ad42ac0ba96f7912e86aeaf5564bdddd3cc661253468a2aeb62eed17",
-   "size": 53797
+   "sha256": "4c5ff4c2a43516c3dc2a08b319ec1bf51dcac88ea0466a611fa4efbfa79f5ca7",
+   "size": 106169
+  },
+  {
+   "path": "words.js",
+   "sha256": "582b459522b50f31652837b1a965cb983dc2ffe91fb559fc93f32ed7d443c2b2",
+   "size": 2020954
   }
  ]
 }

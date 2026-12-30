@@ -8,7 +8,7 @@ const seeded=n=>()=>{n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imu
 
 /* ---------- saved progress ---------- */
 const KEY='krill-seeker';
-const fresh=()=>({t:0,days:{dive:{},climb:{}},best:{},plays:0,seen:{dive:[],climb:[]},extra:{},known:{},saved:{},topics:[],judge:true,sound:true,scan:true,level:'any'});
+const fresh=()=>({t:0,days:{dive:{},climb:{}},best:{},plays:0,seen:{dive:[],climb:[]},ruled:{},look:true,known:{},saved:{},topics:[],judge:true,sound:true,scan:true,level:'any'});
 let S=fresh();
 try{const j=JSON.parse(localStorage.getItem(KEY));if(j)S={...fresh(),...j}}catch{}
 let ref=null,ready=false,writing=false,dirty=false;
@@ -49,7 +49,7 @@ function hiss(at,len,vol,f0,f1){const a=audio();if(!a)return;const n=a.createBuf
 const sfx={
   tap(){tone(520,0,.05,{vol:.03})},count(){tone(440,0,.08,{vol:.04})},go(){tone(660,0,.07);tone(990,.07,.12)},tick(){tone(1100,0,.03,{vol:.03})},
   no(){tone(180,0,.12,{vol:.05});tone(140,.09,.16,{vol:.05})},
-  dive(n){hiss(0,.9,.16,1800,240);tone(420,0,1,{type:'triangle',vol:.07,to:90});for(let i=0;i<n+2;i++)tone(500+Math.random()*700,.25+i*.13,.07,{type:'sine',vol:.05,to:1500})},
+  dive(n,d=1){hiss(0,d,.16,1800,240);tone(420,0,d,{type:'triangle',vol:.07,to:90});for(let i=0;i<n*2+3;i++)tone(500+Math.random()*700,.2+i*d/(n*2+4),.07,{type:'sine',vol:.05,to:1500})},
   climb(){hiss(0,.9,.09,500,2600);tone(200,0,.95,{type:'triangle',vol:.07,to:880})},
   fall(){tone(300,0,.4,{type:'triangle',vol:.07,to:80})},
   prize(n){[0,4,7,12,16].slice(0,n+1).forEach((s,i)=>tone(392*2**(s/12),i*.08,.2,{vol:.05}))},
@@ -59,9 +59,27 @@ const buzz=ms=>{try{S.sound&&navigator.vibrate?.(ms)}catch{}};
 
 /* ---------- the stage ---------- */
 ART.mount($('#stage'));
-ART.st.kr=()=>{const e=$('.spot');if(!e)return null;const r=e.getBoundingClientRect();if(r.height<84)return null;const lift=ART.st.k==='climb',s=Math.min(innerWidth>700&&r.height>270?1.5:1,r.height/(lift?205:120));return s<.62?null:{x:r.left+r.width/2+(lift?4:0),y:r.top+r.height*(lift?.66:.52),s:Math.max(.7,s)}};
-const scene=(k,m,snap)=>{ART.st.k=k;ART.st.to=m;if(snap)ART.st.m=m};
-(function meters(){requestAnimationFrame(meters);const a=$$('[data-m]');if(a.length){const v=num(ART.st.m)+'m';for(const e of a)if(e.textContent!==v)e.textContent=v;const r=$('.ruler');if(r)r.style.backgroundPositionY=(ART.st.k==='dive'?-1:1)*(ART.st.m*.12%14)+'px'}})();
+/* where the krill may swim: the gap the page leaves for it */
+ART.st.kr=()=>{const e=$('.spot');if(!e)return null;const r=e.getBoundingClientRect(),lift=ART.st.k==='climb';if(r.height<64)return null;let y0=r.top+(lift?52:34),y1=r.bottom-(lift?24:26);if(!lift)y0=Math.max(y0,Math.min(ART.yOf(0)+38,y1));if(y1<y0)y0=y1=(y0+y1)/2;const m=Math.min(64,innerWidth*.12);return{x0:r.left+m,x1:r.right-m-20,y0,y1}};
+const scene=(k,m,ms)=>{ART.st.k=k;ART.go(m,ms||0)};
+/* the ruler down the side, with what lives or stands at each level */
+const SIGNS={dive:[[14,'most snorkellers turn back here'],[32,'red light is gone by here'],[93,'deep enough to cover the Statue of Liberty'],[140,'colours are almost gone'],[203,'the twilight zone starts'],[333,'the deepest scuba dive, 2014'],[443,'the Empire State Building would fit above you'],[505,'about as deep as a blue whale goes'],[564,'emperor penguin record'],[690,'70 times the pressure at the surface'],[830,'the Burj Khalifa would be under water'],[905,'vampire squid drift here'],[1002,'the last trace of sunlight'],[1280,'leatherback turtles have come this deep'],[1510,'anglerfish carry their own lamp'],[1857,'deeper than the Grand Canyon'],[2035,'sperm whales have been tracked to here'],[2420,'the water is about 3°C all year'],[2700,'the only light is made by animals'],[2992,'a beaked whale dived this far on one breath'],[3250,'hot vents pour out water at 350°C'],[3682,'the average depth of the sea'],[3803,'the Titanic'],[4005,'the abyss starts'],[4480,'nothing grows. food falls from above'],[5000,'500 times the pressure at the surface'],[5480,'flat plains of mud, for hundreds of miles'],[6003,'the hadal zone, named after Hades'],[6500,'research submarines work down to here'],[6790,'only the trenches go deeper'],[7010,'snailfish live here, and deeper still']],
+climb:[[116,'the tallest tree on Earth'],[330,'the Eiffel Tower'],[828,'the Burj Khalifa'],[1345,'Ben Nevis'],[2400,'fair-weather clouds'],[4000,'skydivers jump from here'],[4806,'Mont Blanc'],[5895,'Kilimanjaro'],[7290,'geese cross the Himalayas up here'],[8849,'Everest'],[10700,'airliners cruise here'],[12000,'the stratosphere starts'],[18300,'Concorde flew this high'],[31000,'weather balloons burst up here'],[41400,'the highest parachute jump'],[50000,'the mesosphere starts'],[80000,'shooting stars burn up here'],[100000,'space']]};
+const LEVELS=[0,100,200,300,500,750,1000,1500,2000,...[...Array(12)].map((_,i)=>3000+i*1000),...[...Array(18)].map((_,i)=>15000+i*5000)];
+const rulerOn=new Map();
+function ruler(){
+  const box=$('.side');if(!box){rulerOn.clear();return}if(!box.firstChild)rulerOn.clear();
+  const k=ART.st.k,dive=k==='dive',H=innerHeight,m=ART.st.m,want=new Map(),add=(key,at,cls,html)=>{const y=Math.round(ART.yOf(at));if(y>-20&&y<H+20)want.set(key,[y,cls,html])};
+  if(dive){const c=Math.round(m/100)*100;for(let d=Math.max(0,c-900);d<=Math.min(7000,c+900);d+=100)if(Math.abs(d-m)>7)add('n'+d,d,'mk',(d?'-':'')+num(d)+'m')}else for(const d of LEVELS)if(Math.abs(ART.yOf(d)-ART.yOf(m))>13)add('n'+d,d,'mk',num(d)+'m');
+  const res=G?.phase==='result';SIGNS[k].forEach(([d,t],i)=>{const y=ART.yOf(d)/H;if(!res||y<.38||y>.8)add('s'+i,d,'sign '+(i%2?'r':'l'),t)});
+  if(G?.lines)for(const[d,n,p,c]of G.lines)add('t'+p,d,'tl" style="--tc:'+c,`<span>${n} · ${p}</span>`);
+  add('you',m,'you',dive?'YOU':num(m)+'m');
+  for(const[key,e]of rulerOn)if(!want.has(key)){e.remove();rulerOn.delete(key)}
+  for(const[key,[y,cls,html]]of want){let e=rulerOn.get(key);if(!e){box.insertAdjacentHTML('beforeend',`<div class="${cls}">${html}</div>`);e=box.lastChild;rulerOn.set(key,e)}else if(key==='you'&&!dive&&e.textContent!==html)e.textContent=html;e.style.transform=`translateY(${y}px)`}
+  if(dive){box.style.setProperty('--y',Math.round(ART.yOf(0))%20+'px');box.style.setProperty('--top',Math.max(0,Math.round(ART.yOf(0)))+'px')}
+}
+let shownM='';
+ART.st.tick=()=>{ruler();const v=num(ART.st.m)+'m';for(const e of $$('[data-m]'))if(e.textContent!==v)e.textContent=v};
 const tabs=on=>{$('#tabs').hidden=!on;for(const b of $$('#tabs button')){if(b.dataset.go===on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}};
 const looks=()=>document.body.classList.toggle('noscan',!S.scan);
 
@@ -76,23 +94,26 @@ const NEWS=(typeof WEEKS==='undefined'?[]:WEEKS).map(w=>{const added=[];for(cons
   return{id:'week-'+w.date,date:w.date,name:'Week to '+wday(w.date),who:'someone who follows the news',cards:w.news.map(([f,...c])=>[...c,f]),words:[],avoid:'',added}}).reverse();
 const allTopics=()=>[...S.topics,...TALK,...NEWS];
 const allCards=()=>allTopics().flatMap(t=>t.cards.map((c,i)=>({t,c,i,id:t.id+':'+i})));
-const speaker=()=>`<button class="sq" id="mute" aria-label="Sound ${S.sound?'on':'off'}" aria-pressed="${S.sound}"><svg width="22" height="22" viewBox="0 0 11 11" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M1 4h2v3H1zM3 3h1v5H3zM4 2h1v7H4zM5 1h1v9H5z"/>${S.sound?'<path d="M7 4h1v3H7zM9 3h1v5H9z"/>':'<path d="M7 4h1v1H7zM9 4h1v1H9zM8 5h1v1H8zM7 6h1v1H7zM9 6h1v1H9z"/>'}</svg></button>`;
-const cup='<svg width="22" height="22" viewBox="0 0 11 11" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M1 6h2v4H1zM4 3h3v7H4zM8 5h2v5H8z"/></svg>';
-let shown='';
+const icon=(d)=>`<svg width="16" height="16" viewBox="0 0 11 11" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
+const speaker=()=>`<button class="sq" id="mute" aria-label="Sound ${S.sound?'on':'off'}" aria-pressed="${S.sound}">${icon('M1 4h2v3H1zM3 3h1v5H3zM4 2h1v7H4zM5 1h1v9H5z'+(S.sound?'M7 4h1v3H7zM9 3h1v5H9z':'M7 4h1v1H7zM9 4h1v1H9zM8 5h1v1H8zM7 6h1v1H7zM9 6h1v1H9z'))}</button>`;
+const cup=icon('M1 6h2v4H1zM4 3h3v7H4zM8 5h2v5H8z');
+let shown='',climbMode='daily';
+const MODES={daily:['Daily','The daily climb'],free:['Classic','The classic climb'],endless:['Endless','The endless climb']};
 function home(k='dive'){
-  const deep=k==='dive',word=deep?'KRILLION':'NOILLIRK',d=S.days[k][day()],turn=shown&&shown!==k;
-  document.title=(deep?'Krillion':'Noillirk')+' - Krill Seeker';ART.st.lives=3;scene(k,0,ART.st.k!==k||ART.st.m>30000);tabs(deep?'home':'noillirk');if(turn)sfx.flip();shown=k;
-  const label=d?(d.done?`Today: ${num(d.pts*unit(k))} m`:`Carry on (${d.i} of 7)`):(deep?'▼ Begin descent ▼':'▲ Begin ascent ▲');
-  app.innerHTML=`<section class="home ${k}"><div class="top">${speaker()}<button class="sq" data-go="record" aria-label="Your record and settings">${cup}</button></div>
+  const deep=k==='dive',word=deep?'KRILLION':'NOILLIRK',d=S.days[k][day()],turn=shown&&shown!==k,daily=deep||climbMode==='daily';
+  document.title=(deep?'Krillion':'Noillirk')+' - Krill Seeker';ART.st.lives=3;ART.st.view='home';ART.st.sonar=false;if(ART.st.k!==k||ART.st.m>1500)ART.st.off=.56;scene(k,0,ART.st.k===k&&ART.st.m&&ART.st.m<1500?900:0);tabs(deep?'home':'noillirk');if(turn)sfx.flip();shown=k;
+  const label=daily&&d?(d.done?`Today: ${num(d.pts*unit(k))}m`:`Carry on ${d.i}/7`):deep?'Begin descent':'Begin ascent',a=deep?'▼':'▲';
+  const how=`<details class="how"><summary>How to play</summary><ul>${(deep?['You get a prompt, like "name a fruit", and 25 seconds.','Any right answer scores. The fewer people who\'d think of it, the deeper you sink.','A wrong answer costs nothing but time. Keep trying.','Everyone\'s-first-thought answers score 10. One in a Krillion scores 100.','Every point is 10 metres. The bottom is 7,000 m down.']
+    :['You get a survey prompt and 25 seconds.','Say what you think most people would say. The number one answer scores 100.','Answers off the board are checked too. If they fit, you still float a little.','Every point is 20 metres. Seven perfect answers reach 14 km.','Endless gives you three balloons. Miss a prompt and one pops. Hit a number one and you win one back.']).map(x=>`<li>${x}</li>`).join('')}</ul></details>`;
+  app.innerHTML=`<section class="home ${k}"><div class="top"><button class="sq" data-go="record" aria-label="Your record and settings">${cup}</button>${speaker()}</div>
   <h1 class="title ${turn?'turn':''}" aria-label="${word}">${[...word].map((c,i)=>`<span style="--i:${i}" aria-hidden="true">${c}</span>`).join('')}</h1>
-  <p class="sub">${deep?'The daily dive':'The daily climb'}</p><p class="line">7 prompts · 25 seconds each · ${deep?'rarer answers sink deeper':'common answers climb higher'}</p>
-  <details><summary>How to play</summary><ul>${(deep?['You get a prompt, like "name a fruit", and 25 seconds.','Any right answer scores. The fewer people who\'d think of it, the deeper you sink.','A wrong answer costs nothing but time. Keep trying.','Everyone\'s-first-thought answers score 10. One in a Krillion scores 100.','Every point is 10 metres. The bottom is 7,000 m down.']
-    :['You get a survey prompt and 25 seconds.','Say what you think most people would say. The number one answer scores 100.','Off the board you still float a little.','Every point is 20 metres. Seven perfect answers reach 14 km.','Endless gives you three balloons. Miss a prompt and one pops. Hit a number one and you win one back.']).map(x=>`<li>${x}</li>`).join('')}</ul></details>
+  <p class="sub">${deep?'The daily dive':MODES[climbMode][1]+(daily?` · No. ${dayNo()}`:'')}</p><p class="line">${deep?'rarer answers sink deeper':'common answers climb higher'}</p>
   <div class="spot"></div>
-  <div class="box"><button class="big ${deep?'main':'pink'}" data-play="${k}-daily">${label}</button>
-  ${deep?`<div class="pair"><button class="main" data-go="archive-dive">Archive ⟲</button><button class="main" data-go="packs-dive">Themed packs</button></div><button data-play="dive-free">Unlimited ∞</button>`
-   :`<div class="three"><button data-play="climb-free">Classic</button><button data-play="climb-endless">Endless</button><button data-go="packs-climb">Themes</button></div><button data-go="archive-climb">Archive ⟲</button>`}
-  <p class="foot">${deep?'Dive':'Climb'} #${dayNo()} · new one in <span id="until"></span></p></div></section>`;
+  <div class="box">${deep?'':`<div class="three" role="group" aria-label="Kind of climb">${Object.entries(MODES).map(([m,n])=>`<button data-mode="${m}" aria-pressed="${climbMode===m}">${n[0]}</button>`).join('')}</div>`}
+  <button class="big" data-play="${k}-${deep?'daily':climbMode}"><i aria-hidden="true">${a}</i>${label}<i aria-hidden="true">${a}</i></button>
+  ${deep?`<div class="small"><span>Dive #${dayNo()}</span><button data-go="archive-dive">Archive ⟲</button><button data-go="packs-dive">Themed packs</button><button data-play="dive-free">Unlimited ∞</button></div>`
+   :`<div class="two"><button data-go="packs-climb">Themes</button><button data-go="archive-climb">Archive ⟲</button></div>`}
+  ${how}<p class="foot">new ${deep?'dive':'climb'} in <b id="until"></b></p></div></section>`;
   until();
 }
 function until(){const e=$('#until');if(!e)return;const n=new Date(),m=new Date(n.getFullYear(),n.getMonth(),n.getDate()+1)-n,z=v=>String(Math.floor(v)).padStart(2,'0');e.textContent=`${z(m/36e5)}:${z(m/6e4%60)}:${z(m/1e3%60)}`}
@@ -123,33 +144,51 @@ function record(){
   document.title='Your record - Krill Seeker';tabs('');
   const a=[['Deepest dive',num((S.best.dive||0)*DIVE_M)+' m'],['Highest climb',num((S.best.climb||0)*CLIMB_M)+' m'],['Best endless climb',num((S.best.endless||0)*CLIMB_M)+' m'],['Games finished',num(S.plays)],['One in a Krillion answers',num(S.best.rare||0)],['Number one answers',num(S.best.top||0)],['Facts you know',Object.keys(S.known).length+' of '+num(allCards().length)]];
   app.innerHTML=`<div class="page" style="padding-bottom:30px"><header class="head"><div class="wrap"><button class="text" data-go="${shown==='climb'?'noillirk':'home'}">◂ Back</button><h1>Your record</h1></div></header><div class="wrap body"><dl class="stats">${a.map(x=>`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('')}</dl>
-  <h2 class="shelf">Settings</h2><label class="opt"><input type="checkbox" data-set="sound" ${S.sound?'checked':''}><span>Sound</span></label><label class="opt"><input type="checkbox" data-set="scan" ${S.scan?'checked':''}><span>Old screen lines</span></label>
+  <h2 class="shelf">Settings</h2><label class="opt"><input type="checkbox" data-set="sound" ${S.sound?'checked':''}><span>Sound</span></label>${sample?'':`<label class="opt"><input type="checkbox" data-set="look" ${S.look?'checked':''}><span>Look up answers that aren't on the list. ${canLook()?'The answer you typed is sent to Wikipedia, and nothing else. The clock stops while it looks.':'This needs the newest app file. Until then answers are checked against the lists in the app.'}</span></label>`}<label class="opt"><input type="checkbox" data-set="scan" ${S.scan?'checked':''}><span>Old screen lines</span></label>
   ${sample?`<label class="opt"><input type="checkbox" data-set="judge" ${S.judge?'checked':''}><span>Let Claude judge answers that aren't on the list. The clock stops while it checks, and it uses your Claude allowance.</span></label>`:''}
   ${inApp?`<h2 class="shelf">Updates</h2>${updateBox()}<p class="note" style="margin-top:12px">Version ${esc(appInfo().name||'')}. New stories and facts come out every Friday.</p>${appInfo().canRevert?'<button class="text" id="revert">Go back to the version before</button>':''}`:''}
   <h2 class="shelf">About</h2><p class="note" style="max-width:66ch">Krill Seeker is a fan-made app with its own questions, pictures and code. It isn't connected to the people behind <a href="https://krillion.io/">Krillion</a> and <a href="https://playdaily.org/noillirk">Noillirk</a>, who run the originals. How rare or common an answer is here is an estimate, not a survey. There are ${num(DIVE.length)} dive prompts and ${num(CLIMB.length)} climb prompts.</p></div></div>`;
 }
 
 /* ---------- matching answers ---------- */
+/* ---------- matching what was typed against the lists ---------- */
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' and ').replace(/['’.]/g,'').replace(/[^a-z0-9]+/g,' ').trim().replace(/^(a|an|the|my|your|their|some) (?=.)/,'');
 const stem=s=>s.replace(/ies$/,'y').replace(/(ch|sh|x|s)es$/,'$1').replace(/([^s])s$/,'$1');
 const squash=s=>stem(s).replace(/ /g,'');
 function dist(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[b.length]}
 const items=l=>l.split(',').map(a=>a.split('=').map(s=>s.trim())).filter(a=>a[0]);
+const SMALL=new Set('a an the my your their his her our some of in on at to for with and or is it its up be being been name type kind breed'.split(' '));
+const root=w=>stem(w).replace(/(..[^aeiou])\1?ing$/,'$1').replace(/(...)ed$/,'$1').replace(/(...)e$/,'$1');
+/* the words that carry the meaning: no small words, no endings, and none of the question's own nouns ("Gouda cheese" is "Gouda") */
+const core=(s,own)=>norm(s).split(' ').filter(w=>w&&!SMALL.has(w)).map(root).filter(w=>!own||!own.has(w)).join(' ');
+const PEOPLE=/composer|author|winner|scientist|explorer|detective|character|famous band|king or queen|emperor|superhero/;
+/* words that are something else on their own: a whale is not a whale shark */
+const OTHER=/^(whale|cow|cat|dog|grass|tulip|spider|angel|tree|fish|bird|horse|bear|sun|jelly|butter|milk|ice|water|egg|bread|cake|cream|sand|snow|fire|star|apple|orange|lemon|tomato|potato|cabbage|onion|corn|rice|chicken|beef|pork|moss|liver|cheese|egg)$/;
+let made={};
 function table(p,k){
-  const rows=[];
-  if(k==='dive')p.t.forEach((l,i)=>items(l).forEach(n=>rows.push({name:n[0],all:n.map(x=>squash(norm(x))),tier:i})));
-  else{items(p.b).forEach((n,i)=>rows.push({name:n[0],all:n.map(x=>squash(norm(x))),place:i}));if(p.x)items(p.x).forEach(n=>rows.push({name:n[0],all:n.map(x=>squash(norm(x))),place:99}))}
-  return rows;
+  const key=k+p.q;if(made.key===key)return made.rows;const rows=[],own=k==='dive'?new Set(core(p.q).split(' ').concat(['mount','lake','river','gulf','isle'].map(root))):null;
+  const add=(n,o)=>rows.push({name:n[0],all:n.map(x=>squash(norm(x))),core:n.map(x=>core(x,own)).filter(Boolean),...o});
+  if(k==='dive'){p.t.forEach((l,i)=>items(l).forEach(n=>add(n,{tier:i})));(typeof MORE==='object'&&MORE.d[p.q]||'').split('|').forEach((l,i)=>items(l).forEach(n=>add(n,{tier:i+2,more:1})))}
+  else{items(p.b).forEach((n,i)=>add(n,{place:i}));if(p.x)items(p.x).forEach(n=>add(n,{place:99,off:'kite'}));items(typeof MORE==='object'&&MORE.c[p.q]||'').forEach(n=>add(n,{place:99,more:1,off:usual(n[0])>=4.4?'kite':'treetop'}))}
+  made={key,rows,own};return rows;
 }
+const banned=(p,g)=>!!p.no&&p.no.split(',').some(n=>n&&squash(norm(n))===g);
 function find(text,p,k){
   if(p.exact){const w=norm(text).replace(/ /g,'');for(let i=0;i<5;i++)if((','+p.t[i]+',').includes(','+w+','))return{name:w,tier:i};return null}
   const g=squash(norm(text));if(!g)return null;
   const rows=table(p,k),hit=rows.find(r=>r.all.includes(g));if(hit)return hit;
-  if((p.no||'').split(',').some(n=>n&&squash(norm(n))===g))return null;
-  const max=g.length>=10?2:g.length>=5?1:0;let best=null,bd=max+1,tie=false;
-  for(const r of rows)for(const a of r.all){if(a.length<5||a[0]!==g[0])continue;const d=dist(g,a);if(d<bd){bd=d;best=r;tie=false}else if(d===bd&&best!==r)tie=true}
-  return bd<=max&&!tie?best:null;
+  if(banned(p,g))return null;
+  const c=core(text,made.own);
+  if(c.length>2&&!(k==='dive'&&OTHER.test(g))){const h=rows.find(r=>r.core.includes(c));if(h)return h;
+    if(k==='dive'&&PEOPLE.test(p.q)&&!c.includes(' ')&&c.length>3){const any=/character|superhero/.test(p.q),h=rows.find(r=>r.core.some(x=>{const w=x.split(' ');return w.length>1&&(any?w.includes(c):w[w.length-1]===c)}));if(h)return h}
+    if(k!=='dive'){const w=c.split(' ');if(w.length>1){const s=[...w].sort().join(' ');let h=rows.find(r=>r.core.some(x=>x.includes(' ')&&x.split(' ').sort().join(' ')===s));if(h)return h;
+      const f=score(text,p);h=f===null||f<-.6?null:rows.find(r=>r.core.some(x=>x.length>2&&w.length-x.split(' ').length<=2&&(' '+c).endsWith(' '+x)));if(h)return h}}}
+  if(!g.includes(' ')&&norm(text)===text.toLowerCase().trim()&&!text.trim().includes(' ')&&usual(text)>=3)return null; /* a real word, not a slip of the keys */
+  const max=g.length>=10?2:g.length>=5?1:0;let best=null,bd=max+1,tie=false;if(!max)return null;
+  for(const r of rows){const m=r.more?g.length>=12?2:g.length>=6?1:0:max;for(const a of r.all){if(a.length<5||a[0]!==g[0]||Math.abs(a.length-g.length)>m)continue;const d=dist(g,a);if(d>m||a.replace(/\D/g,'')!==g.replace(/\D/g,''))continue;if(d<bd){bd=d;best=r;tie=false}else if(d===bd&&best!==r&&best.all[0]!==a)tie=true}}
+  return bd<=max&&(!tie||k!=='dive')?best:null;
 }
+
 const DT=[['Plankton',10,'Nearly everyone says that one.'],['Schooler',30,'Swimming with the crowd.'],['Rare',60,'Not many people get there.'],['Deep Cut',85,'Very few people would say that.'],['One in a Krillion',100,'As rare as they come.']];
 const CLEVER=['Too Clever',15,'It fits, but only on a technicality.'];
 const climbTier=i=>i===0?['Sky High',100,'The number one answer.']:i<4?['Jet Stream',64,`Number ${i+1} on the board.`]:i<9?['Cloud Nine',32,`Number ${i+1} on the board.`]:['Kite',16,'Off the board, but some people say it.'];
@@ -166,12 +205,195 @@ async function askJudge(text,p,k,signal){
   return{ok:true,name,tier:r.tier==='clever'?CLEVER:DT[+r.tier]||DT[2]};
 }
 
+/* ---------- checking answers that aren't on a list ---------- */
+/* 1. A map of about 27,000 words (words.js): words used in similar ways sit close together. For each Noillirk question it also holds which way "fits" lies. */
+let WM=null;
+const DULL=new Set("a an the my your their his her our some of in on at to for with and or is it its up down out off do not no have has had be being been too very i you they them that this what when who how so just all get getting got go going".split(' '));
+const unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function wordMap(){
+  if(WM||typeof WORDS!=='object')return WM;
+  const n=WORDS.dim,ix=new Map();WORDS.w.split(' ').forEach((w,i)=>ix.set(w,i));
+  return WM={n,ix,v:unb(WORDS.v),q:new Int8Array(unb(WORDS.q).buffer)};
+}
+const wtok=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’]/g,'').replace(/[^a-z0-9 ]/g,' ').split(' ').filter(Boolean);
+const zipf=i=>parseInt(WORDS.z[i],36)/5+1;
+const usual=s=>{const m=wordMap();if(!m)return 0;const z=wtok(s).filter(w=>!DULL.has(w)).map(w=>m.ix.has(w)?zipf(m.ix.get(w)):1);return z.length?Math.min(...z):0};
+function vec(s){
+  const m=wordMap();if(!m)return null;const t=wtok(s);let c=t.filter(w=>!DULL.has(w));if(!c.length)c=t;const o=new Float32Array(m.n);let got=0;
+  for(const w of c){const i=m.ix.get(w)??m.ix.get(stem(w));if(i===undefined)continue;got++;const b=i*m.n/2,r=new Float32Array(m.n);let l=0;for(let j=0;j<m.n;j++){const x=(j&1?m.v[b+(j>>1)]&15:m.v[b+(j>>1)]>>4)-8;r[j]=x;l+=x*x}l=Math.sqrt(l)||1;const k=Math.max(.3,7.5-zipf(i))/l;for(let j=0;j<m.n;j++)o[j]+=r[j]*k}
+  if(!got||got*2<c.length)return null;let l=0;for(const x of o)l+=x*x;l=Math.sqrt(l)||1;return o.map(x=>x/l);
+}
+const dot=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s};
+let near={};
+/* how well an answer fits a Noillirk question: above 0 is a likely fit, null means the words aren't known */
+function score(text,p){
+  const m=wordMap(),i=m?WORDS.qs.indexOf(p.q):-1;if(i<0)return null;const v=vec(text);if(!v)return null;
+  if(near.q!==p.q)near={q:p.q,e:items([p.b,p.x||'',typeof MORE==='object'&&MORE.c[p.q]||''].join(',')).map(a=>vec(a[0])).filter(Boolean),v:vec(p.q.replace(/^Name (a|an|something|the)?( (people|you'd|you))?/,''))};
+  const s=near.e.map(e=>dot(e,v)).sort((a,b)=>b-a),av=n=>s.slice(0,n).reduce((a,b)=>a+b,0)/n,[qs,qb]=WORDS.qk[i];let d=qb;for(let j=0;j<m.n;j++)d+=m.q[i*m.n+j]*qs*v[j];
+  const c=WORDS.lr;return c[0]*d+c[1]*s[0]+c[2]*av(3)+c[3]*av(8)+c[4]*(near.v?dot(near.v,v):0)+c[5];
+}
+function fits(text,p){
+  const own=new Set(core(p.q).split(' ')),w=core(text).split(' ').filter(Boolean);if(!w.length||w.every(x=>own.has(x)))return{ok:false};
+  const d=score(text,p);if(d===null)return null;
+  const name=text[0].toUpperCase()+text.slice(1);return d<.1?{ok:false}:{ok:true,name,tier:d>=1.6&&usual(text)>=4?OFF.kite:d>=.6?OFF.treetop:OFF.grounded};
+}
+/* 2. Wikipedia, for Krillion. The answer has to be the name of an article (or another name for it), and what the article says it is has to match the question. */
+const RULES={"Name a bird that can't fly":[/flightless/i,0,0,""],
+"Name a Shakespeare play":[/(plays? by|by) (William )?Shakespeare|Shakespearean? (tragedies|comedies|histories)|Shakespeare, W|apocryphal.*Shakespeare|Shakespeare(an)? (plays?|apocrypha)|attributed to William Shakespeare/i,0,0,""],
+"Name a bone in the human body":[/\bbones? (of|in|that|which|from|located|situated)|human bones?|bones of|irregular bones|long bones|skeletal system|facial bone|carpal|tarsal|sesamoid|sternum|skull|vertebrae?\b/i,/\b(?:disease|fracture|mammal|genus)/i,0,"bone"],
+"Name a type of pasta":[/types? of pasta|pasta|noodle/i,/\b(?:sauce|company|restaurant|person|dish)/i,0,"pasta"],
+"Name a moon in our solar system":[/(moon|satellite)s? of (Mars|Jupiter|Saturn|Uranus|Neptune|Pluto|Earth|Eris|Haumea|Makemake|dwarf)|natural satellite|irregular satellite/i,/\b(?:Greek|goddess|god )/i,0,"moon satellite"],
+"Name a musical instrument you blow into":[/wind instrument|woodwind|brass instrument|aerophone|flutes?\b|bagpipes?|reed instrument|trumpets|horns|whistles|free reed|free-reed|double.reed|single.reed|\b(bassoon|oboe|clarinet|saxophone|flute|bugle|tuba|cornet)s?\b/i,/\b(?:album|band|musician|player|song)/i,0,"musical instrument"],
+"Name a cheese":[/cheeses?\b/i,/\b(?:(?<!of )\bdish|company|maker|person|cheesemaker|cake)/i,0,"cheese"],
+"Name a river in Europe":[/^(?=.*\b(Europe|Alban|Austria|Belarus|Belgi|Bosnia|Bulgaria|Croatia|Czech|Denmark|Danube|England|Wales|Scotland|Ireland|United Kingdom|Estonia|Finland|France|French|German|Greece|Hungary|Iceland|Ital|Latvia|Lithuania|Luxembourg|Moldova|Montenegro|Netherlands|Dutch|Macedonia|Norway|Poland|Portug|Romania|Russia|Serbia|Kosovo|Slovak|Slovenia|Spain|Sweden|Switzerland|Swiss|Ukrain|Devon|Cornwall|Yorkshire))(?=.*(\brivers?\b|tributar))(?!.*\b(Africa|South America|Brazil|Egypt|United States|Canada|China|India)\b)/i,0,0,"river"],
+"Name a planet or dwarf planet":[/dwarf planet|\bplanets? (from|in|of|,)|possible dwarf/i,/\b(?:fictional|god|film)/i,0,""],
+"Name a card game":[/card games?|patience|solitaire|trick-taking/i,/\b(?:player|video game series|company)/i,0,"card game"],
+"Name a Greek god or goddess":[/Greek (god|goddess|titan|primordial|deit|sea|river|virgin|personif|minor|chthonic)|ancient Greek (god|goddess|deity|religion)|(god|goddess|personification|deity|titan|titaness|nymph|muse)\w* (of|in|and).{0,80}(Greek|Greece)|Greek (mythology|religion).{0,60}(god|goddess|personif|deity|titan)|Titans \(mythology\)|(Greek|Olympian|Twelve).{0,12}(gods|goddesses|deities)|Oceanids|Nereids|Muses|Children of (Zeus|Nyx|Gaia|Poseidon|Ares)|personifications in Greek/i,/\b(?:king|hero\b|mortal|film|Roman (?!equivalent))/i,0,"Greek mythology goddess god"],
+"Name a dog breed":[/dog breeds?|breeds? of (\w+[ -]){0,4}dog|types? of dog|dog types|landrace|dog crossbreed|dog hybrid|sighthounds|scenthounds/i,/\b(?:cat|person|horse)/i,0,"dog breed"],
+"Name a language spoken in Africa":[/^(?=.*\b(languages?|dialects?)\b)(?=.*(Africa|Algeria|Angola|Benin|Botswana|Burkina|Burundi|Cameroon|Chad|Congo|Egypt|Eritrea|Ethiopia|Gabon|Gambia|Ghana|Guinea|Ivory|Kenya|Lesotho|Liberia|Libya|Madagascar|Malawi|Mali|Mauritania|Morocco|Mozambique|Namibia|Niger|Rwanda|Senegal|Sierra|Somalia|Sudan|Tanzania|Togo|Tunisia|Uganda|Zambia|Zimbabwe|Bantu|Akan|Nilotic|Cushitic|Berber|Swahili))/i,/\b(?:language family|people$|ethnic|sign|American|Asia|Europe)/i,0,"language Africa"],
+"Name a root vegetable":[/root vegetables?|tubers?|taproot|edible root|edible tuber|edible.{0,20}corm|rhizome/i,/\b(?:disease)/i,0,"root vegetable"],
+"Name a type of cloud":[/\bclouds?\b/i,/\b(?:computing|software|company|film|song|band|fictional)/i,0,"cloud"],
+"Name a Nobel Prize in Literature winner":[/Nobel (Prize )?laureates in Literature|Nobel Prize in Literature/i,/\b(?:prize|award$)/i,0,"Nobel Prize Literature"],
+"Name an insect":[/\binsects?\b|beetles?\b|\bmoths?\b|butterfl|\bbees?\b|wasps?\b|\bants?\b|\bfly\b|\bflies\b|Coleoptera|Diptera|Hymenoptera|Lepidoptera|Hemiptera|Orthoptera|Odonata|mantis|cockroach|termite|cricket|grasshopper|aphid|Insects/i,/\b(?:arachnid|spider|bird|plant|person|film|album|crustacean|disease|company|game)/i,0,"insect"],
+"Name a tree":[/\btrees?\b|Trees of|conifer|deciduous|evergreen/i,/\b(?:person|village|town|film|album|insect|bird|data struct|company|song)/i,0,"tree species"],
+"Name a measuring instrument":[/measuring instrument|measurement|used (to|for) measur|device (that|to|for|used).{0,30}measur|measures|\bmeters?\b|\w+meters|gauge|scientific instrument|instrument (for|to|used)/i,/\b(?:unit|person|company|poem|poetic)/i,0,"measuring instrument"],
+"Name a fictional detective":[/(fictional|character).{0,60}(detective|sleuth|police|inspector|investigator)|detective.{0,40}(character|fiction|created|series)|Fictional .{0,60}(detectives|police|sleuths|private)/i,/\b(?:actor|actress|(real|American|British) (author|writer)$)/i,0,"fictional detective"],
+"Name a dinosaur":[/dinosaurs?|theropod|sauropod|ornithischian|ceratops|hadrosaur|ankylosaur|stegosaur|maniraptor|tyrannosaur|ornithopod/i,/\b(?:pterosaur|marine reptile|plesiosaur|ichthyosaur|mosasaur|film|series|toy|synapsid|palaeontologist|paleontologist)/i,0,"dinosaur"],
+"Name a chess opening or defence":[/chess openings?|openings? in chess|chess (gambit|defen|variation)|defen[cs]e.{0,30}chess|gambit/i,/\b(?:player|grandmaster|film|series|character)/i,0,"chess opening"],
+"Name a sea":[/\bseas?\b (of|in|between|that|off|,|part)|marginal sea|part of the (Atlantic|Pacific|Indian|Arctic|Southern|Mediterranean)|Seas of|inland sea|body of water|(southern|eastern|western|northern) part of/i,/\b(?:city|town|person|lake$|film|river)/i,0,"sea"],
+"Name an Olympic sport, past or present":[/Olympic (sport|event|discipline)|(sports?|events?|discipline)s?.{0,40}Olympic|Olympic Games|Summer Olympic|Winter Olympic/i,/\b(?:athlete|player|swimmer|games$|person|runner|venue|(Games|Olympics) in)/i,0,"Olympic sport"],
+"Name a mammal that lives in the sea":[/(whale|dolphin|porpoise|seal|sea lion|sea cow|cetacean|pinniped|marine mammal|sirenian|manatee|fur seal)/i,/\b(?:film|fish|bird|book|person|ship|team)/i,0,"marine mammal"],
+"Name something found in a cell in your body":[/(cell|organelle|cytoplasm|protein|enzyme|nucleic|nucle|chromosome|membrane|cytoskelet|molecule|RNA|DNA|lipid|vesicle)/i,/\b(?:disease|person|company|battery|phone|plant|prison|species)/i,0,"cell biology"],
+"Name a currency still in use":[/(currency|currencies|monetary unit) (of|in|used)|official currency|Currencies of|circulating currencies/i,/\b(?:ancient|medieval|\d{4}–\d{4}|modern drachma|former|person|historical|obsolete|defunct|cryptocurrency)/i,0,"currency"],
+"Name a gemstone":[/gemstones?|semi-?precious|Gemstones|\bgems?\b|variety of (the mineral |quartz|beryl|corundum|chalcedony|garnet|tourmaline|chrysoberyl)|(silicate|oxide|phosphate|carbonate|borate) mineral/i,/\b(?:\brock\b|person|film|town|company)/i,0,"gemstone mineral"],
+"Name an island country":[/(island|archipelagic) (country|nation|state|sovereign)|country (in|comprising|consisting|on|located).{0,60}(island|Caribbean|Pacific|Ocean|Oceania|archipelago)|Island countries|sovereign.{0,40}island/i,/\b(?:territory|dependency|city|autonomous|state of|former)/i,0,"island country"],
+"Name something named after a person":[/named (after|for|in hono[u]?r)|[Ee]ponym|named by .{0,40} after|bearing the name of|invented by|discovered by|Eponyms/i,/\b(?:^(American|British|English|French|German|Italian).{0,30}(\(|born|politician|actor|scientist|engineer))/i,600,"eponym named after"],
+"Name a spice":[/\bspices?\b|Spices|seasoning|condiment|peppercorn|aromatic seed/i,/\b(?:person|girl|band|company|singer|dish|film)/i,0,"spice"],
+"Name a mountain range":[/mountain (range|chain|system|group|massif)|range of (mountains|hills)|(Mountain ranges|Hills|Massifs) (of|in)|\bmassif\b|\branges?\b.{0,30}(in|of)|highland|hill range|mountains in|mountainous region/i,/\b(?:highest mountain|mountain in|peak|summit|volcano|person|film|band|song|village)/i,0,"mountain range"],
+"Name a creature with no bones":[/invertebrat|\binsects?\b|mollus|arthropod|\bworms?\b|jellyfish|cnidaria|crustacea|arachnid|spider|\bsquids?\b|octop|cephalopod|gastropod|\bsnails?\b|\bslugs?\b|\bcrabs?\b|sponge|coral|echinoderm|\bstarfish|urchin|anemone|bivalve|clam|beetle|\bmoths?\b|butterfl|\bbees?\b|wasp|\bants?\b|\bfly\b|leech|flatworm|nematode|annelid|\bmites?\b|\bticks?\b|scorpion|centipede|millipede|tunicate|shrimp|hydrozoa|siphonophore|rotifer|tardigrade|ctenophore|amoeba|protozoa/i,/\b(?:\bfish\b|bird|mammal|person|film|plant|genus of (plant|flower)|game|company|album|disease|reptile)/i,0,"invertebrate animal"],
+"Name a former country or empire that no longer exists":[/former (countr|state|empire|kingdom|republic|sovereign|monarch|polit|nation)|(historical|ancient|defunct|medieval|short-lived).{0,40}(state|country|kingdom|empire|republic|duchy|caliphate|sultanate|principality|confederation)|Former .{0,40}(countries|states|empires|kingdoms|republics|monarchies|sultanates|polities)|(kingdom|empire|republic|sultanate|state|dynasty|khanate|country).{0,40}\b(\d{3,4}|century|BC|BCE|AD|CE)\b|States and territories disestablished/i,/\b(?:country in|country primarily|transcontinental country|person|film|city$|current|railway|emperor$)/i,0,"former country empire"],
+"Name a fruit that grows on a tree":[/(fruit|edible|drupe).{0,80}\btrees?\b|\btrees?\b.{0,120}(fruit|edible)|fruit trees|(citrus|apple|pear|plum|cherry|mango|peach|apricot) (cultivar|variet|hybrid)|Cultivars of|cultivar of|Citrus|Drupes/i,/\b(?:person|vine|herb|company|bird)/i,0,"fruit tree"],
+"Name a phobia by its proper name":[/phobias?\b|(irrational|specific|persistent|morbid|intense|abnormal|excessive)?.{0,10}fear of/i,/\b(?:film|album|song|band|company|book)/i,0,"phobia"],
+"Name a Pixar film":[/\bPixar\b/i,/\b(?:short|character|person|director|television|series|video game|studio|company|soundtrack)/i,0,"Pixar film"],
+"Name a type of dance":[/\bdances?\b|ballroom|choreograph/i,/\b(?:dancer|person|company|film|song|album|festival|competition|television|group|troupe)/i,0,"dance"],
+"Name a scientist who has a unit named after them":[/unit.{0,40}named|named (after|in).{0,40}(him|her)|SI unit|(physicist|chemist|mathematician|astronomer|engineer|scientist|inventor|polymath|seismologist|geologist)/i,/\b(?:^(unit|SI|city|town|company))/i,500,"unit named after physicist"],
+"Name an organ in the human body":[/\borgans?\b|\bglands?\b|human anatomy|Organs|sense organ|digestive system|lymphatic|endocrine|part of the (body|digestive|brain)/i,/\b(?:bone|disease|instrument|person|company|pipe|donation|transplant)/i,0,"human organ anatomy"],
+"Name a muscle in the human body":[/\bmuscles?\b/i,/\b(?:disease|car|person|artery|nerve|bone|drug|injury|film)/i,0,"muscle anatomy"],
+"Name a branch of science ending in \"ology\"":[/\b(study|branch|science|discipline|field|scientific|subfield|specialty)\b/i,/\b(?:person|company|film|album|journal|pseudosci|band)/i,0,"study of"],
+"Name a unit of measurement":[/\bunits? (of|for|used|in|equal)|unit of (measure|length|mass|time|volume|weight|area|energy|pressure)|Units of|SI (base|derived) unit|non-SI|measurement unit|customary unit/i,/\b(?:military|person|police|army|film|housing)/i,0,"unit of measurement"],
+"Name a constellation":[/constellations?|asterism/i,/\b(?:star$|satellite|person|company|fictional|galaxy|film|stock|star in)/i,0,"constellation"],
+"Name a type of rock":[/\brocks?\b|igneous|metamorphic|sedimentary|volcanic|plutonic|Petrology|Limestone|sandstone/i,/\b(?:band|music|song|album|person|singer|mineral$|island|formation|city|town|climb)/i,0,"rock geology"],
+"Name a vitamin or mineral your body needs":[/vitamin|essential (nutrient|mineral|element|trace)|dietary mineral|nutrient|Dietary minerals|trace element|micronutrient/i,/\b(?:disease|deficiency|company|person|plant|drug|poison)/i,0,"nutrient vitamin mineral"],
+"Name a disease or illness that a vaccine can prevent":[/vaccin|Vaccine-preventable/i,/\b(?:^vaccine|person|company|scientist|physician|organi)/i,900,"vaccine preventable disease"],
+"Name a kind of energy or power source":[/energy|power (source|station|generation|plant)|\bfuels?\b|electricity|Fuels/i,/\b(?:person|company|drink|band|film|unit|song|minister)/i,0,"energy source"],
+"Name a flower":[/flowering plant|\bflowers?\b|genus of (flowering )?plant|species of (flowering )?plant|ornamental plant|perennial|garden plants|Flora of|orchid|species of plant|plants? in the family|shrub|bulbous/i,/\b(?:person|film|insect|bird|song|album|company|village|town|singer|fungus|moss|fern|\btrees?\b)/i,0,"flower plant"],
+"Name a type of shark":[/\bsharks?\b|Selachi|carcharhin|squaliform/i,/\b(?:film|person|team|company|ray$|series|song|attack|fictional)/i,0,"shark species"],
+"Name a bird of prey":[/birds? of prey|raptor|\bhawks?\b|\beagles?\b|\bfalcons?\b|\bowls?\b|vulture|\bkites?\b|harrier|buzzard|osprey|kestrel|condor|Accipitri|Falconi|Strigi|Buteo/i,/\b(?:aircraft|team|person|film|football|car|city|missile|helicopter|ship|company)/i,0,"bird of prey"],
+"Name an animal that lives in Australia":[/Australia|Tasmania|New South Wales|Queensland|New Guinea.{0,30}Australia/i,/\b(?:person|town|film|suburb|plant|company|flower|tree|politician|football|band|city|state)/i,0,"animal Australia"],
+"Name an animal that hibernates or sleeps through winter":[/hibernat|torpor|dormouse|\bbears?\b|\bbats?\b|hedgehog|ground squirrel|marmot|chipmunk|snake|toads?\b|frogs?\b|newt|tortoise|turtle|lizard|salamander|bumblebee|ladybird|jumping mouse|poorwill/i,/\b(?:person|film|plant|company|team|computer|rabbit|toy|software)/i,0,"hibernation animal"],
+"Name an animal that lays eggs":[/\bbirds?\b|\bfish(es)?\b|reptile|amphibian|\binsects?\b|\bfrogs?\b|\btoads?\b|snake|lizard|turtle|tortoise|crocod|alligator|\bspiders?\b|\bants?\b|\bbees?\b|\bmoths?\b|butterfl|beetle|mollus|octop|squid|snail|crab|crustacea|shark|monotreme|echidna|platypus|dinosaur|\bnewts?\b|salamander|gecko|penguin|parrot|owl|duck|goose|chicken|mosquito|\bfly\b|arachnid|scorpionfly|centipede|cricket|wasp|species of .{0,40}(bird|fish|snake|lizard|frog|insect)/i,/\b(?:person|film|plant|company|team|album|disease|(?<!egg-laying )mammal|dish|scorpion|town|game)/i,0,"animal species"],
+"Name a type of bear":[/\bbears?\b|Ursid|Ursus/i,/\b(?:person|film|team|market|company|cuisine|toy|fictional|character|koala|singer|town|red panda|marsupial)/i,0,"bear subspecies"],
+"Name a member of the cat family":[/\bcats?\b|felid|Felidae|\bfeline|\bleopard|\blion|\btiger|wildcat|panther|cheetah|lynx/i,/\b(?:person|film|team|company|fictional|character|aircraft|tank|musical|hyena|video game|breed standard)/i,0,"wild cat felid"],
+"Name an animal that is mostly active at night":[/nocturnal|\bowls?\b|\bbats?\b|\bmoths?\b|nightjar|galago|loris|possum|badger|hedgehog|\bgenet|civet|gecko|night (monkey|heron)|crepuscular/i,/\b(?:person|film|plant|company|team|baseball|cricket|creature|character)/i,900,"nocturnal animal"],
+"Name a breed of cat":[/cat breeds?|breeds? of (\w+[ -]){0,4}cat|domestic cat|Cat breeds|landrace.{0,20}cat|cat.{0,20}(hybrid|crossbre)|short-haired.{0,20}cat|long-haired.{0,20}cat/i,/\b(?:person|dog|coat|pattern)/i,0,"cat breed"],
+"Name a breed of horse or pony":[/(horse|pony|ponies) breeds?|breeds? of (\w+[ -]){0,5}(horse|pony)|(type|landrace|population) of .{0,30}(horse|pony)|Horse breeds|feral horse/i,/\b(?:colou?r|racehorse|person|dog)/i,0,"horse breed pony"],
+"Name a garden bird you might see in Britain":[/\bbirds?\b.{0,300}(Brit|Europe|Palearctic|Eurasia)|Birds of (Europe|Eurasia|Scandinavia|the United Kingdom|Great Britain|Britain)|small passerine|Palearctic/i,/\b(?:person|film|plant|company|team|seabird|eagle|vulture|ostrich|penguin)/i,500,"garden bird Britain"],
+"Name a freshwater fish":[/freshwater.{0,60}fish|fish.{0,120}(freshwater|river|lake)|Freshwater fish|cichlid|cyprinid|carp|catfish|characin|killifish|loach/i,/\b(?:person|film|dish|company|shark|bird|marine fish$)/i,0,"freshwater fish"],
+"Name an extinct animal":[/[Ee]xtinct (?!volcano)|went extinct|Extinct|prehistoric|dinosaur|pterosaur|Holocene extinctions|fossil/i,/\b(?:person|film|plant|language|volcano|company|tree|flower|ethnic|town|tribe)/i,0,"extinct animal"],
+"Name an animal with a shell":[/\bshell(s|ed)?\b|turtle|tortoise|terrapin|\bsnails?\b|mollus|bivalve|clam|mussel|oyster|\bcrabs?\b|lobster|armadillo|nautilus|barnacle|gastropod|shrimp|crayfish|scallop|limpet|whelk|cockle|conch|crustacea|trilobite|ammonite|\bcowr/i,/\b(?:shell-less|shellless|person|film|plant|company|team|slug|egg|petroleum|pangolin|song|character)/i,0,"animal shell"],
+"Name a fruit":[/\bfruits?\b|\bberr(y|ies)\b|citrus|apple cultivar|pear cultivar|cultivar|drupe|melon|edible/i,/\b(?:person|film|company|mushroom|bird|insect|vegetable$|computer|dish|fly|bat|singer|leaf|rhubarb|cheese|fungus)/i,0,"edible fruit"],
+"Name a vegetable":[/vegetables?|legumes?|\bcabbage|\bsquash|lettuce|leaf vegetable|edible (plant|leaves|root|tuber)|potato cultivar|tomato cultivar|\bbeans?\b|Vegetables/i,/\b(?:person|film|company|bird|insect|dish|fruit$|drink|spice)/i,0,"edible vegetable"],
+"Name a type of bread":[/\bbreads?\b|flatbread|\bbun\b|\bloaf\b|\broll\b|leavened|Breads/i,/\b(?:person|film|company|spread|band|soup|song|bakery|butter|pudding|knife)/i,0,"bread"],
+"Name a herb used in cooking":[/\bherbs?\b|culinary|aromatic plant|used (as|in) (a )?(season|flavou?r|cook)|(basil|mint|thyme|oregano|sage|parsley)/i,/\b(?:person|film|company|band|dish|drug|sauce|vegetable$|drink)/i,0,"culinary herb"],
+"Name a type of nut":[/\bnuts?\b|\bseeds? of|edible seed|Edible nuts|kernel/i,/\b(?:person|film|company|bolt|squirrel|bird|allergy|doughnut|nutmeg|disorder|song|spread)/i,0,"edible nut"],
+"Name a cocktail":[/cocktails?\b|mixed drink (made|of|contain|with)|\bpunch\b|long drink|highball/i,/\b(?:brewed|coffee bean|juice|soft drink|liqueur|person|film$|bar$|book|beer|company|band|weapon|molotov)/i,0,"cocktail"],
+"Name a type of sweet or dessert from the British Isles":[/(British|English|Scottish|Welsh|Irish|UK|United Kingdom|England|Scotland|Britain|Ireland).{0,200}(dessert|pudding|cake|biscuit|sweet|confection|tart|pie|bun|pastry|toffee|candy|chocolate)|(dessert|pudding|cake|biscuit|sweet|confection|tart|pie|bun|pastry|toffee|candy|chocolate).{0,200}(British|English|Scottish|Welsh|Irish|United Kingdom|England|Scotland|Britain|Ireland)/i,/\b(?:person|film|company|band|sausage|town|savou?ry)/i,0,"British dessert"],
+"Name a kind of tea":[/\bteas?\b|tisane|infusion|Tea|yerba/i,/\b(?:person|film|company|party|tree|room|garden|dance|biscuit|cake|song|vessel|ceremony)/i,0,"tea drink"],
+"Name a soup":[/\bsoups?\b|\bbroth|\bstew\b|chowder|bisque|bouillon|potage|Soups/i,/\b(?:person|film|company|kitchen|spoon|band|song|powder)/i,0,"soup"],
+"Name a kind of bean, pea or lentil":[/\bbeans?\b|\bpeas?\b|lentils?|\bpulses?\b|legume|Phaseolus|Vigna|Fabaceae/i,/\b(?:person|film|company|coffee|cocoa|jelly|cacao|vanilla|dish|song|character|tree|castor)/i,0,"bean legume"],
+"Name an Italian dish":[/(Italian|Italy|Sicil|Roman|Neapolitan|Venetian|Tuscan|Lombard|Piedmont|Liguri|Sardinia|Naples|Emilia|Calabria|Apulia|Milan).{0,200}(dish|sauce|pasta|soup|dessert|cheese|bread|cuisine|salad|food|stew|sausage|pizza|cake|pastry|appetizer|antipasto|rice|meat|confection|biscuit)|(dish|sauce|pasta|soup|dessert|bread|cuisine|salad|pizza|stew).{0,120}(Ital|Sicil|Roman|Naples|Tuscan|Liguri)|Italian (cuisine|desserts|soups|breads|sauces|sausages)|Cuisine of (Italy|Sicily|Tuscany|Lazio|Lombardy|Campania|Sardinia|Liguria|Piedmont|Veneto|Apulia)/i,/\b(?:person|film|company|restaurant|chef|city|wine)/i,0,"Italian dish cuisine"],
+"Name a Japanese or Chinese dish":[/(Japanese|Chinese|Japan|China|Cantonese|Sichuan|Szechuan|Hong Kong|Taiwan|Shanghai|Beijing|Hunan|Okinawa).{0,200}(dish|soup|noodle|dumpling|sauce|food|bun|rice|cuisine|snack|dessert|sushi|pancake|stew|meat|confection|sweet|tofu|egg|meal|pot|porridge|roll|bread|cake)|(dish|soup|noodle|dumpling|food|cuisine|snack|dessert|sushi).{0,120}(Japan|Chin|Canton|Sichuan|Taiwan|Hong Kong)|(Japanese|Chinese|Cantonese|Sichuan|Hong Kong|Taiwanese) (cuisine|desserts|soups|noodles)/i,/\b(?:Korean|Thai|Vietnam|person|film|company|restaurant|chef|city|tea\b|tableware|chopstick)/i,0,"Japanese Chinese dish"],
+"Name a sport played with a ball":[/(ball|bat-and-ball|racket|racquet|cue|team|football|field|court) (sport|game)|Ball games|sports?.{0,150}\bballs?\b|\bballs?\b.{0,100}(sport|game)|variant of (football|cricket|baseball|basketball|hockey|tennis)|codes of football/i,/\b(?:person|player|film|league|team$|club|ball$|video game|tournament|badminton|kabaddi|ice hockey)/i,0,"ball sport"],
+"Name a martial art or combat sport":[/martial arts?|combat sports?|wrestling|fencing|self-defen[cs]e|boxing|style of (karate|kung|fighting)|fighting (style|system)|Combat sports|swordsmanship|stick.fighting|grappling/i,/\b(?:person|artist|film|wrestler|boxer|company|video game|series|event|promotion|fighter)/i,0,"martial art"],
+"Name a board game":[/board games?|tabletop game|abstract strategy|tile-based|mancala|Board games|dice game|board wargame|party game|deduction game/i,/\b(?:person|player|video game$|company|designer|publisher|film|show|card game$)/i,0,"board game"],
+"Name a position in football, rugby or cricket":[/(position|fielding|player who|role).{0,150}(football|rugby|cricket|soccer|field)|(football|rugby|cricket|soccer).{0,120}position|positions|cricket fielding|Cricket (terminology|captaincy)/i,/\b(?:^(English|Scottish|Welsh|Irish|Indian|Australian|French) .{0,30}player|person|footballer|American football)/i,0,"football rugby cricket position"],
+"Name a yoga pose, gym exercise or stretch":[/\basanas?\b|yoga|exercises?|stretch|weight training|calisthenic|Asanas|strength training|bodyweight/i,/\b(?:person|company|film|book|equipment|machine|song|school|drug|teacher)/i,0,"exercise yoga"],
+"Name a video game series":[/video games?.{0,20}(series|franchise)|(series|franchise) of .{0,40}(video )?games|Video game (franchises|series)|\d{4} video game|video game.{0,40}(developed|created|series)/i,/\b(?:board game|person|company|developer|publisher|console|studio|designer|character|film$|magazine|website|genre|museum)/i,0,"video game series"],
+"Name a Disney animated film":[/Disney.{0,120}(animated|animation|film)|animated.{0,120}Disney|Walt Disney Animation Studios films|Disney animated/i,/\b(?:person|character|Pixar|television|short|series|song|soundtrack|video game|ride|DreamWorks|live.action)/i,0,"Disney animated film"],
+"Name a character from The Simpsons":[/Simpsons/i,/\b(?:voice|actor|actress|episode|writer|album|game|film|book|season|song|comic)/i,0,"The Simpsons character"],
+"Name a character from Harry Potter":[/Harry Potter/i,/\b(?:actor|actress|film|video game|book|novel|location|spell|author|school|soundtrack|song|object)/i,0,"Harry Potter character"],
+"Name a character from Friends":[/\bFriends\b/,/\b(?:actor|actress|film|episode|book|season|song|director|writer)/i,0,"Friends character TV series"],
+"Name a Marvel or DC superhero":[/(Marvel|DC) (Comics|superhero|character|Universe)|(superhero|character).{0,120}(Marvel|DC)|(Marvel|DC) Comics (superheroes|characters|titles)/i,/\b(?:villain|actor|film|person|actress|location|television|Homelander|Hellboy|team|series|weapon|publisher|object)/i,0,"Marvel DC superhero"],
+"Name a film directed by Steven Spielberg":[/(directed|co-directed|and directed|film) by (and |American )?.{0,30}Steven Spielberg|Films directed by Steven Spielberg/i,/\b(?:actor|person|series|character|soundtrack|video game|novel|ride|score|studio)/i,0,"Steven Spielberg film directed"],
+"Name a musical":[/musicals?\b|rock opera|operetta|Broadway|West End|jukebox/i,/\b(?:person|composer|instrument|actor|actress|singer|group|band|album$|film$|genre|theatre$|company|soundtrack|director|opera by)/i,0,"musical theatre stage"],
+"Name an instrument with strings":[/string(ed)? instruments?|\blutes?\b|zither|harps?\b|bowed|plucked|chordophone|guitar|violin|fiddle|lyre|String instruments|dulcimer/i,/\b(?:person|player|musician|guitarist|violinist|album|band|song|company|composition|theory|string quartet)/i,0,"string instrument"],
+"Name an instrument you hit or shake":[/percussion|\bdrums?\b|\bbells?\b|idiophone|membranophone|xylophone|gong|rattle|cymbal|chimes|lamellophone|shaken|struck/i,/\b(?:person|player|musician|drummer|album|band|song|company|percussionist|instrumentalist)/i,0,"percussion instrument"],
+"Name a composer of classical music":[/composers?\b|Composers/i,/\b(?:film$|rapper|novel|instrument|album|city|DJ|software)/i,0,"classical composer"],
+"Name a genre of music":[/(music|musical|rock|metal|jazz|electronic|dance|pop|hip.hop|folk|house|techno|punk|blues|country) .{0,20}(genre|style|subgenre)|(genre|subgenre|style|form) of .{0,60}(music|rock|metal|jazz|punk|house|pop|techno|dance|rap|hip|electronic|folk|blues)|music genres?|(genres|styles) of|Music of|fusion genre|microgenre/i,/\b(?:person|band|singer|album|song|film|company|festival|magazine|group|instrument|duo)/i,0,"music genre"],
+"Name a book by Charles Dickens":[/(by|of) (Charles )?Dickens|Novels by Charles Dickens|(novel|novella|book|stor).{0,80}Dickens/i,/\b(?:character|film|person|place|musical|television|series|adaptation|museum)/i,0,"Charles Dickens novel"],
+"Name a book by Roald Dahl":[/(by|of) .{0,40}Roald Dahl|by Dahl|(novel|book|stor|collection|autobiograph).{0,80}Dahl/i,/\b(?:character|film|person|musical|television|adaptation|museum|actor|band)/i,0,"Roald Dahl book"],
+"Name a famous author":[/\b(author|novelist|writer|poet|playwright|dramatist|essayist|memoirist|biographer|short story writer|children.s author|philosopher)\b/i,/\b(?:film|character|book$|award|magazine|town|company|novel$|poem)/i,0,"author novelist writer"],
+"Name a character from a fairy tale or nursery rhyme":[/fairy.?tales?|nursery rhyme|folk.?tale|fable|Brothers Grimm|Hans Christian Andersen|Mother Goose|Perrault|children.s (rhyme|song|poem)|Fairy tale stock characters|folklore/i,/\b(?:person|film$|author|band|city|musical|opera$|collector|company|video game|psycholog)/i,0,"fairy tale nursery rhyme character"],
+"Name a king or queen of any country in history":[/\b(king|queen|monarch|emperor|empress|pharaoh|sultan|tsar|czar|shah|caliph|kaiser|ruler|chief|prince)\b.{0,20}\b(of|from|regnant|consort|and|in|\d)|(kings|queens|monarchs|emperors|sultans|pharaohs|empresses) (of|regnant)|Queens? consort|queens regnant|King of/i,/\b(?:prime minister|politician|president|statesman|British Army|film|band|singer|character|ship|actor|album|city|boxer|footballer|author|television|company|mountain|play\b)/i,0,"king queen monarch"],
+"Name a battle":[/\bbattles?\b|military engagement|\bsiege|(land|naval|air|major|decisive) engagement|raid|campaign|offensive|Conflicts in|battle/i,/\b(?:person|film|general|town|city|village|game|band|soldier|officer|song|castle)/i,0,"battle"],
+"Name an ancient Egyptian god, pharaoh or monument":[/(Egypt|pharaoh|Nubia|Giza|Luxor|Karnak|Thebes|Saqqara|Abu Simbel).{0,300}|ancient Egyptian|Egyptian (god|goddess|pharaoh|deit|temple|pyramid)|Egyptian (gods|goddesses|deities)|Pharaohs|dynasty of Egypt|Kings of Egypt/i,/\b(?:film|archaeologist|footballer|politician|Egyptologist|city$|band|actor|singer|modern|president|novel|newspaper)/i,0,"ancient Egyptian"],
+"Name a Roman emperor":[/Roman (emperor|empress)|[Ee]mperor of (Rome|the (West|East|Roman))|Byzantine emperor|Roman emperors|emperor from|Augustus|usurper|(Eastern|Western) Roman/i,/\b(?:film|empress|author|general$|consort|wife|butterfly|poet|historian|orator|mother|philosopher$)/i,0,"Roman emperor"],
+"Name an explorer or adventurer":[/explorers?\b|navigator|mountaineer|adventurer|expedition|voyag|Explorers|circumnavigat|travell?er|seafarer|astronaut|cosmonaut|aviator|sailor/i,/\b(?:film|character|ship$|company|town|band|spacecraft|car|browser|software|island|video game)/i,0,"explorer"],
+"Name a famous ship, real or fictional":[/\bships?\b|\bvessel|\bboat\b|\byacht|submarine|liner|warship|frigate|battleship|clipper|\bcruiser|\bbrig\b|carrack|galleon|starship|ferry|steamer|Ships|schooner|trawler|spacecraft|destroyer|carrier|caravel|cutter|longship|raft|spaceship|barque/i,/\b(?:person|film|captain|admiral|song|class of|company|port$|book|town|album|naval officer|shipbuilder)/i,0,"ship"],
+"Name a famous painting":[/paintings?\b|fresco|triptych|altarpiece|mural|portrait|canvas|woodblock print|Paintings|print by|oil on|lithograph/i,/\b(?:tower|building|landmark|painter|artist$|museum|sculpture|person|film|novel|movement|song|band|gallery)/i,0,"painting"],
+"Name a city in the United States":[/\b(city|town|village|township|borough|municipality|county seat|census-designated)\b.{0,80}(United States|Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia, U|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming)/i,/\b(?:England|Canada|Australia|country|person|film|band|county$|university|team|neighbo)/i,0,"city United States"],
+"Name a famous bridge":[/\bbridges?\b|viaduct|footbridge|Bridges|aqueduct|road crossing/i,/\b(?:person|film|song|town|village|city|card|game|suburb|dental|station|engineer|band|album|painting)/i,0,"bridge"],
+"Name a famous building or landmark you could visit in Europe":[/(building|tower|castle|palace|cathedral|church|museum|monument|landmark|skyscraper|abbey|basilica|temple|theatre|stadium|bridge|square|fortress|statue|amphitheatre|arena|house|mosque|mansion|ruin|arch|gallery|monastery|chapel|opera|library|fountain|villa|site|wall|stone|citadel|gate|cemetery|market|hall|park|garden)\b.{0,250}(England|Scotland|Wales|Ireland|London|UK|United Kingdom|France|Paris|Italy|Rome|Spain|Portugal|Germany|Berlin|Austria|Vienna|Switzerland|Belgium|Netherlands|Denmark|Norway|Sweden|Finland|Iceland|Poland|Czech|Prague|Slovak|Hungary|Budapest|Romania|Bulgaria|Greece|Athens|Croatia|Serbia|Bosnia|Slovenia|Albania|Montenegro|Macedonia|Kosovo|Russia|Moscow|Ukraine|Kyiv|Belarus|Estonia|Latvia|Lithuania|Luxembourg|Malta|Cyprus|Monaco|Vatican|Istanbul|Turkey|Barcelona|Madrid|Amsterdam|Edinburgh|Dublin)/i,/\b(?:person|film|band|song|architect|company|United States|footballer|city$|novel|television|politician)/i,0,"landmark building Europe"],
+"Name an ocean, gulf, bay, strait or channel":[/\b(ocean|gulf|bay|strait|channel|sound|inlet|fjord|firth|sea|bight|passage|cove|estuary|waterway|harbour|lagoon|body of water|fiord|loch)\b.{0,20}(of|in|on|between|that|connecting|off|,|separating|located|at)|Bays of|Gulfs of|Straits of|Channels of|Bodies of water/i,/\b(?:person|film|TV|television|city|town|company|singer|river$|village|country|lake$|band|song|music)/i,0,"bay gulf strait"],
+"Name a desert":[/\bdeserts?\b|erg\b|dune|salt flat|Deserts/i,/\b(?:person|film|town|plant|animal|city|band|war|operation|novel|lizard|rally)/i,0,"desert"],
+"Name a mountain":[/\bmountains?\b|\bpeak\b|\bsummit|volcano|stratovolcano|\bhill\b|\bfell\b|\bmunro|massif|Mountains of|highest point/i,/\b(?:person|film|town|village|range$|city|band|company|bike|ski resort|dog|university|singer|gorilla|goat)/i,0,"mountain"],
+"Name a lake":[/\blakes?\b|\bloch\b|reservoir|\blough\b|lagoon|\btarn\b|\bllyn|Lakes of|inland sea|body of water|\bmere\b/i,/\b(?:person|film|town|village|city|band|company|river$|poet|Lake Placid|singer|district$|series|monster|house)/i,0,"lake"],
+"Name a city in the Middle East, India or East Asia":[/\b(city|capital|town|municipality|prefecture-level|metropolis|megacity|emirate)\b.{0,120}(Israel|Palestin|Lebanon|Syria|Jordan|Iraq|Iran|Saudi|Yemen|Oman|Emirates|UAE|Qatar|Bahrain|Kuwait|Turkey|Türkiye|Egypt|Cyprus|India|Pakistan|Bangladesh|Sri Lanka|Nepal|Bhutan|China|Japan|Korea|Mongolia|Taiwan|Hong Kong|Macau|Maharashtra|Gujarat|Kerala|Tamil Nadu|Rajasthan|Punjab|Uttar Pradesh|Karnataka|Bengal|Hokkaido|Kyushu|Honshu)|city-state/i,/\b(?:person|film|band|company|airport|university|river|country$|district$|dynasty|football|village|United States)/i,0,"city Asia Middle East"],
+"Name a colour":[/(colou?rs?|shades?|tints?|pigments?|hues?)\b|Shades of|Colou?rs|\bdye\b/i,/\b(?:person|film|band|company|song|television|album|bird|fish|singer|city)/i,0,"color shade"],
+"Name a shape":[/geometr|polygon|polyhedr|\bshapes?\b|\bcurves?\b|quadrilateral|triangle|solid|\bsurface\b|three-dimensional|two-dimensional|\w+gon\b|prism/i,/\b(?:person|film|band|company|song|album|singer|car|town|app)/i,0,"shape geometry"],
+"Name something you wear on your head":[/headgear|headwear|\bhats?\b|\bcaps?\b|headdress|head covering|\bhelmets?\b|worn on (the|one.s) head|\bcrown\b|\bwigs?\b|hair accessor|headscarf|\bveil|turban|bonnet|hairstyle accessor|eyewear|earring|worn (on|over|around) the (head|hair|ears|face|eyes)|Hats|Headgear|tiara|\bhood\b/i,/\b(?:person|film|band|company|song|album|bottle|milliner|town|mountain|salary)/i,0,"hat headgear"],
+"Name something you wear on your feet":[/footwear|\bshoes?\b|\bboots?\b|\bsandals?\b|slippers?|\bsocks?\b|stocking|worn on the (foot|feet)|worn on (the|one.s) feet|\bclogs?\b|sneaker|Footwear|Shoes|hosiery|heel|anklet/i,/\b(?:person|film|band|company$|song|album|shoemaker|town|designer|retailer|disease)/i,0,"shoe footwear"],
+"Name a piece of furniture":[/furniture|\bchairs?\b|\btables?\b|\bdesks?\b|\bcabinet|\bcouch|\bsofa|\bbeds?\b|cupboard|wardrobe|\bstools?\b|\bbench|\bchest\b|shelf|shelving|Furniture|\bseat\b/i,/\b(?:person|film|band|company$|song|album|designer|town|government|politic|river|multiplication|retailer|manufacturer)/i,0,"furniture"],
+"Name a tool":[/\btools?\b|hand tool|power tool|\bimplement|\bsaw\b|\bknife\b|\bhammer|used (to|for) (cut|grip|drill|turn|shap|smooth|remov|dig|tight|hold|scrap|mark|bor)|Tools|instrument used|cutting/i,/\b(?:person|film|band|company|software|song|album|programming|town|weapon$|singer|video game|website|fish|plant)/i,0,"hand tool"],
+"Name a type of fabric or cloth":[/\bfabrics?\b|\btextiles?\b|\bcloth\b|\bwoven\b|\bweave\b|\bknit|\bfib(re|er)s?\b|\blace\b|\bwool|\bsilk\b|\bcotton\b|leather|\byarn|Textiles|Woven fabrics|\bfur\b/i,/\b(?:person|film|band|company|song|album|garment|town|cable|insect|designer|carpet|diet|plant$)/i,0,"fabric textile"],
+"Name a make of car":[/(car|automobile|automotive|vehicle|motor|sports car|supercar|electric vehicle).{0,30}(manufactur|maker|brand|marque|company|producer|division)|Car (manufacturers|brands|marques)|(manufacturer|marque|brand|maker) of .{0,40}(cars|automobiles|vehicles)|motor vehicle manufacturers|Sports car manufacturers/i,/\b(?:aerospace|aircraft|person|film|motorcycle manu|Yamaha|Harley|tyre|tire|model|race driver|dealer|bus manu|truck manu|parts|car model|bicycle)/i,0,"car manufacturer"],
+"Name a font or typeface":[/typefaces?|\bfonts?\b|serif|typeface famil|blackletter|Typefaces|slab|grotesque/i,/\b(?:emphasis|typographical|style of type|person|designer|film|company|foundry|baptis|town|software)/i,0,"typeface font"],
+"Name a social network, app or website":[/social (network|media|networking)|website|\bapp\b|mobile app|web(site| service| application|-based| search)|online (service|platform|market|forum|dating|video|store|encyc)|messaging|streaming (service|platform)|internet|search engine|video.sharing|forum|e-commerce|Websites|Android \(operating system\) software|IOS software|software/i,/\b(?:person|film|band|song|album|founder|video game$|programming language|entrepreneur|television|city|operating system)/i,0,"website app social network"],
+"Name a famous fashion brand or shop for clothes":[/(clothing|fashion|apparel|luxury|sportswear|footwear|retail|jeans|lingerie|shoe|streetwear|outerwear|department store).{0,80}(brand|company|house|retailer|label|chain|store|manufacturer|goods|shop|line)|Clothing (brands|companies|retailers)|(brand|retailer|house|label|company|manufacturer).{0,60}(clothing|fashion|apparel|clothes|luxury|sportswear|footwear|shoes)|fashion/i,/\b(?:^(\w+ )?(model|actor|actress|singer|footballer)|film|magazine|band|song|week|television|event|stylist|blogger|school|photographer)/i,0,"fashion brand clothing retailer"],
+"Name a day that is celebrated or marked every year":[/holiday|festival|observance|celebrat|commemorat|annual|(feast|saint).{0,10}day|observed|Observances|International observances|\bday\b.{0,60}(year|annually|held|on \d|January|February|March|April|May|June|July|August|September|October|November|December)|awareness/i,/\b(?:person|film|band|song|album|music festival|singer|television|novel|battle|company|book|week$|town)/i,400,"holiday day observance"],
+"Name a job in a hospital, theatre or courtroom":[/(occupation|profession|job|physician|surgeon|doctor|nurse|specialist|practitioner|lawyer|judge|court|barrister|theatre|stage|healthcare|medical|legal|technician|officer|health professional|occupations|person who|someone who|role)/i,/\b(?:^(American|British|English|Indian).{0,30}(person|actor|politician|footballer)|film|band|song|album|company|journal|television|disease|town|building|novel|video game)/i,0,"occupation hospital theatre court"],
+"Name a punctuation mark or symbol on a keyboard":[/punctuation|typograph|\bsymbol\b|diacritic|\bkey\b|glyph|\bcharacter\b.{0,60}(\(|used|keyboard|Unicode)|Unicode|mathematical symbol|sign used|Punctuation|currency sign|keyboard|\bmark\b/i,/\b(?:person|film|band|song|album|company|town|fictional|interrobang|pilcrow|chemical|religious|zodiac|flag)/i,0,"punctuation symbol keyboard"],
+"Name a figure of speech or term from English lessons":[/figures? of speech|rhetoric|literary (device|term|techni)|\bgrammar|grammatical|linguistic|\bpoem\b|\bpoetic|\bpoetry|\bverse\b|part of speech|\bword class|figurative|narrative (tech|mode|device)|Rhetoric|punctuation|\bstanza|\bmeter\b|\bmetre\b|\bnoun|\bverb|\bliterature\b|plot device|sentence|\bsyllab|metrical|narratolog/i,/\b(?:person|film|band|song|album|company|town|poet$|author|novel$|journal|university|book by)/i,0,"figure of speech rhetoric grammar"],
+"Name a language spoken in Europe or Asia":[/\blanguages?\b.{0,120}|languages? of|\bdialects?\b|Languages|language isolate/i,/\b(?:bantu|ethnic|indigenous|native american|athabaskan|people|language family|programming|person|film|school|sign language of (America|Africa)|Africa|Nigeria|Mexico|Brazil|North America|Papua|constructed|Esperanto|fictional|Australian Aboriginal)/i,0,"language"]};
+const shell2=()=>{try{return typeof AndroidApp==='object'&&!!AndroidApp.shell&&AndroidApp.shell()>=2}catch(e){return false}};
+const canLook=()=>navigator.onLine!==false&&(shell2()||/^http/.test(location.protocol)&&!/\.local$|claude/.test(location.hostname));
+const WIKI='https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&generator=search&gsrlimit=8&gsrprop=redirecttitle&prop=description|categories|extracts|pageviews&exintro=1&explaintext=1&exsentences=2&exlimit=8&cllimit=500&clshow=!hidden&gsrsearch=';
+async function ask1(q,signal){const r=await fetch(WIKI+encodeURIComponent(q),{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('look-up failed');const j=await r.json();if(j.error)throw Error('look-up failed');return(j.query?.pages||[]).sort((a,b)=>a.index-b.index)}
+const PEOPLE1=/composer|author|winner|famous band|king or queen|emperor|explorer|scientist|pharaoh/;
+function judge(text,p,pages){
+  const rule=RULES[p.q];if(!rule)return null;table(p,'dive');const own=made.own,g=squash(norm(text)),c=core(text,own);
+  const same=t=>{const b=t.replace(/ \(.*\)$/,'').replace(/city|town|lake|mountain|battle|building/.test(p.q)?/, .*$/:/( & co| motor company| company| motors| shoe| limited| inc)$/i,''),s=squash(norm(b));if(s===g)return 3;if(OTHER.test(g))return 0;if(c.length>2&&core(b,own)===c)return 2;const w=norm(text).split(' '),t2=norm(b).split(' ');if(/currency/.test(p.q)&&w.length===1&&squash(t2[t2.length-1])===g)return 2;if(PEOPLE.test(p.q)&&(w.length>1?w[0]===t2[0]&&w[w.length-1]===t2[t2.length-1]:t2.length>1&&w[0].length>4&&(t2[0]===w[0]||t2[t2.length-1]===w[0])))return 1.5;const m=g.length>=10?2:g.length>=6?1:0;return m&&s[0]===g[0]&&s.replace(/\D/g,'')===g.replace(/\D/g,'')&&dist(s,g)<=m?1:0};
+  let best=null;
+  for(const a of pages){
+    const names=[a.title,a.redirecttitle].filter(Boolean),fit=Math.max(...names.map(same));if(!fit||a.categories?.some(x=>/disambiguation/i.test(x.title)))continue;
+    const cat=(a.categories||[]).map(x=>x.title.slice(9)).join(' ; '),ev=`${a.description||''} ; ${cat} ; ${(a.extract||'').slice(0,rule[2]||260)}`.replace(/\n/g,' ');
+    const end=/phobia|"ology"/.exec(p.q);if(end&&!names.some(n=>n.toLowerCase().endsWith(end[0].replace(/"/g,''))))continue;if(!PEOPLE1.test(p.q)&&/\(((born|died|c\.|fl\.) ?)?\d{3,4}|\d{4}\)$/.test(a.description||'')&&!/film|battle|ship|painting|play|novel|book|musical/i.test(a.description))continue;if(!rule[0].test(ev)||rule[1]&&rule[1].test(a.description||'')||banned(p,squash(norm(a.title))))continue;
+    const v=Object.values(a.pageviews||{}).reduce((x,y)=>x+(y||0),0);if(!best||fit>best.fit)best={fit,v,name:names.find(n=>same(n)===fit).replace(/ \(.*\)$/,'')};
+  }
+  return best?{ok:true,name:best.name,tier:DT[best.v>60000?2:best.v>7000?3:4]}:{ok:false};
+}
+async function lookUp(text,p,signal){
+  const rule=RULES[p.q];if(!rule)return null;let r=judge(text,p,await ask1(text,signal));
+  if(!r?.ok&&rule[3])r=judge(text,p,await ask1(text+' '+rule[3],signal));
+  return r;
+}
+
 /* ---------- the games ---------- */
 let G=null,tick=null,late=[];
 const LIMIT=25,wait=(f,ms)=>late.push(setTimeout(f,ms)),halt=()=>{clearInterval(tick);late.forEach(clearTimeout);late=[]};
 const MARKS={dive:[[0,'Still at the surface'],[40,'As deep as most sport divers go'],[200,'Where sunlight starts to run out'],[332,'Past the deepest scuba dive ever'],[1000,'Into the midnight zone, where no sunlight reaches'],[2000,'Where sperm whales hunt'],[3800,'Level with the wreck of the Titanic'],[6000,'Into the hadal zone, found only in ocean trenches']],
 climb:[[0,'Still on the forest floor'],[116,'Above the tallest tree on Earth'],[828,'Above the Burj Khalifa'],[2000,'Up among the fluffy clouds'],[4000,'Where skydivers jump'],[5895,'Above Kilimanjaro'],[8849,'Above Everest'],[11000,'Where airliners cruise'],[20000,'High enough to need a pressure suit'],[40000,'Higher than most weather balloons'],[100000,'At the edge of space']]};
-const TC={'Plankton':'#a3b8d3','Schooler':'#58d6c4','Rare':'#4de1ff','Deep Cut':'#b48cff','One in a Krillion':'#ffd24a','Too Clever':'#ff9a5c','Sky High':'#ffd24a','Jet Stream':'#ff7fb0','Cloud Nine':'#4de1ff','Kite':'#7ee08a','Treetop':'#a9cf7a','Grounded':'#c9a37c'};
+const TC={'Plankton':'#9db8d2','Schooler':'#4de3ff','Rare':'#ff5f66','Deep Cut':'#b78cff','One in a Krillion':'#ffd24a','Too Clever':'#ff9a5c','Sky High':'#ffd24a','Jet Stream':'#ff7fb0','Cloud Nine':'#ff9d4a','Kite':'#7ee08a','Treetop':'#a9cf7a','Grounded':'#c9a37c'};
 const metres=()=>G.pts*unit(G.k);
 const byQ={dive:new Map(DIVE.map(p=>[p.q,p])),climb:new Map(CLIMB.map(p=>[p.q,p]))};
 const take=(pool,per,n,seed)=>{const len=Math.max(1,Math.floor(pool.length/per));return shuffle(pool,seeded(Math.floor(n/len)*31+seed)).slice(n%len*per,n%len*per+per)};
@@ -189,15 +411,15 @@ const promptNow=()=>G.set?G.set[G.i]:byQ[G.k].get(G.qs[G.i]);
 function startGame(k,mode,{set=null,cat='',date=day()}={}){
   halt();stopChat();tabs('');
   G={k,mode,i:0,pts:0,log:[],lives:3,set,theme:set?.theme||cat,qs:null,phase:'ask',left:LIMIT,msg:'',date};
-  if(mode==='daily'){const d=S.days[k][date];G.qs=d&&d.qs.every(q=>byQ[k].has(q))?d.qs:dailySet(k,date);if(d&&(d.done||d.qs===G.qs)){G.i=d.i;G.pts=d.pts;G.log=d.log}scene(k,metres());if(d?.done){G.phase='end';return drawGame()}}
+  if(mode==='daily'){const d=S.days[k][date];G.qs=d&&d.qs.every(q=>byQ[k].has(q))?d.qs:dailySet(k,date);if(d&&(d.done||d.qs===G.qs)){G.i=d.i;G.pts=d.pts;G.log=d.log}scene(k,metres(),ART.st.m===metres()?0:900);if(d?.done){G.phase='end';return drawGame()}}
   else if(!set)G.qs=pick(k,mode==='endless'?1:7,cat);
-  scene(k,metres());ask();
+  scene(k,metres(),ART.st.k===k&&ART.st.m!==metres()&&Math.abs(ART.st.m-metres())<2500?900:0);ask();
 }
 function ask(){
-  halt();G.phase='count';G.left=LIMIT;G.msg='';G.last=null;G.wait=false;const p=promptNow();
+  halt();ART.st.view='ask';ART.st.sonar=false;G.lines=null;G.phase='count';G.left=LIMIT;G.msg='';G.last=null;G.wait=false;const p=promptNow();
   if(G.mode!=='daily'&&!G.set&&!S.seen[G.k].includes(p.q)){S.seen[G.k].push(p.q);save()}
-  drawGame();let n=3;sfx.count();
-  const step=()=>{if(!G||G.phase!=='count')return;n--;if(n>0){sfx.count();const e=$('.count b');if(e)e.textContent=n;wait(step,800)}else{sfx.go();G.phase='ask';$('.count')?.replaceWith(Object.assign(document.createElement('p'),{className:'say',role:'status'}));$('#play').classList.add('live');const d=$('.dial');if(d)d.textContent=LIMIT;live();runClock()}};
+  drawGame();wait(()=>{table(p,G.k);if(G.k==='climb')score('a',p)},250);let n=3;sfx.count();
+  const step=()=>{if(!G||G.phase!=='count')return;n--;if(n>0){sfx.count();const e=$('.count b');if(e)e.textContent=n;wait(step,800)}else{sfx.go();G.phase='ask';$('.count')?.replaceWith(Object.assign(document.createElement('p'),{className:'say',role:'status'}));$('#play').classList.add('live');const d=$('.dial b');if(d)d.textContent=LIMIT;ART.st.sonar=G.k==='dive';live();runClock()}};
   wait(step,800);
 }
 const live=()=>{const v=$('#guess')?.value.trim(),b=$('#lock');if(b)b.disabled=!v||G?.phase!=='ask'||G.wait;const p=$('#pass');if(p)p.disabled=G?.phase!=='ask'||G.wait};
@@ -206,30 +428,29 @@ function runClock(){
   tick=setInterval(()=>{
     const now=performance.now();if(!G||G.phase!=='ask'){clearInterval(tick);return}
     if(!G.wait)G.left-=Math.min(2,(now-t)/1000);t=now;
-    const d=$('.dial'),s=Math.max(0,Math.ceil(G.left));if(d){d.textContent=s;d.style.setProperty('--p',Math.max(0,G.left/LIMIT));d.classList.toggle('low',G.left<10)}
+    const d=$('#play'),s=Math.max(0,Math.ceil(G.left));if(d){$('.dial b').textContent=s;d.style.setProperty('--p',Math.max(0,G.left/LIMIT));d.classList.toggle('low',G.left<6)}
     if(s<=5&&s<was&&s>0)sfx.tick();was=s;if(G.left<=0)settle(null);
   },100);
 }
-function note(m,q){G.msg=m;const e=$('.say');if(e)e.innerHTML=esc(m)+(q?`<button id="${q[0]}">${esc(q[1])}</button>`:'')}
+function note(m,ok){G.msg=m;const e=$('.say');if(e){e.textContent=m;e.classList.toggle('ok',!!ok)}}
+/* first the lists, then a proper look: Claude where the page has it, otherwise the word map and Wikipedia */
 async function answer(text){
   if(!G||G.phase!=='ask'||G.wait)return;text=text.trim().slice(0,80);if(!text)return;
-  const p=promptNow(),g=squash(norm(text)),hit=find(text,p,G.k),inp=$('#guess'),dive=G.k==='dive';
-  if(hit)return settle({name:hit.name,tier:dive?DT[hit.tier]:climbTier(hit.place),place:hit.place});
-  if(dive&&(S.extra[p.q]||[]).some(x=>squash(norm(x))===g))return settle({name:text,tier:DT[2],own:true});
-  const no=(why,q)=>{sfx.no();buzz(30);note(why,q);if(inp){inp.select();inp.focus()}};
-  if(p.no&&p.no.split(',').some(n=>squash(norm(n))===g)||p.full)return no(`"${text}" doesn't fit. Try another.`);
-  if(!sample||!S.judge){
-    if(dive){G.claim=text;return no(`"${text}" isn't on my list.`,['claim','It\'s right, count it'])}
-    if(G.off===g)return settle({name:text,tier:OFF.treetop});G.off=g;return no(`"${text}" isn't on the board.`,['float','Say it anyway']);
-  }
-  const me=G,q=G.i,ab=new AbortController(),to=setTimeout(()=>ab.abort(),60000);
-  G.wait=true;note('Checking with Claude. The clock is stopped.');live();
-  let r=null,err=null;try{r=await askJudge(text,p,G.k,ab.signal)}catch(e){err=e}
-  clearTimeout(to);if(G!==me||G.i!==q||G.phase!=='ask')return;
-  G.wait=false;live();
-  if(r?.ok)return settle({name:r.name,tier:r.tier,place:r.place,judged:true});
+  const p=promptNow(),g=squash(norm(text)),hit=find(text,p,G.k),inp=$('#guess'),dive=G.k==='dive';if(!g)return;
+  if(hit)return settle({name:hit.name,tier:dive?DT[hit.tier]:hit.place>90?OFF[hit.off||'kite']:climbTier(hit.place),place:hit.place});
+  const no=()=>{sfx.no();buzz(30);note(dive?`"${text}": not a match. try again`:`"${text}" was not accepted`);if(inp){inp.select();inp.focus()}};
+  if(p.no&&p.no.split(',').some(n=>squash(norm(n))===g)||p.full&&!sample)return no();
+  const key=p.q+'|'+g,old=S.ruled[key];if(old)return old.t?settle({name:old.n,tier:dive?DT[old.t-1]:OFF[old.t],checked:1}):no();
+  const me=G,q=G.i,ab=new AbortController(),to=setTimeout(()=>ab.abort(),sample&&S.judge?60000:9000);let r=null,err=null;
+  if(sample&&S.judge||dive&&S.look&&canLook()){G.wait=true;note('checking...',1);live();
+    try{r=sample&&S.judge?await askJudge(text,p,G.k,ab.signal):await lookUp(text,p,ab.signal)}catch(e){err=e}
+    clearTimeout(to);if(G!==me||G.i!==q||G.phase!=='ask')return;G.wait=false;live()}
+  else{clearTimeout(to);if(!dive)r=fits(text,p)}
   if(err?.code==='not_granted'){S.judge=false;save()}
-  no(r?`"${text}" was turned away. ${r.why}`:`"${text}" isn't on the list. Try another.`);
+  if(r?.ok){const t=dive?DT.indexOf(r.tier)+1:Object.keys(OFF).find(k=>OFF[k]===r.tier);if(t)S.ruled[key]={n:r.name,t};return settle({name:r.name,tier:r.tier,place:r.place,checked:1})}
+  if(r&&!err)S.ruled[key]={t:0};
+  const ks=Object.keys(S.ruled);if(ks.length>600)delete S.ruled[ks[0]];
+  no();
 }
 function settle(r){
   halt();$('#guess')?.blur();const p=promptNow(),pts=r?r.tier[1]:0;G.pts+=pts;
@@ -240,46 +461,50 @@ function settle(r){
   const over=G.mode==='endless'?G.lives<=0:G.i>=7;G.over=over;
   if(G.mode==='daily')S.days[G.k][G.date]={qs:G.qs,i:G.i,pts:G.pts,log:G.log,done:over};
   if(over){const b=G.mode==='endless'?'endless':G.k;G.record=G.pts>(S.best[b]||0);if(G.record)S.best[b]=G.pts;S.plays++}
-  save();G.phase='move';drawGame();scene(G.k,metres());
-  if(r){G.k==='dive'?sfx.dive(Math.round(pts/25)):sfx.climb();buzz(15)}else sfx.fall();
-  wait(()=>{G.phase='result';drawGame();if(r)sfx.prize(pts>=85?4:pts>=60?3:pts>=30?2:1)},r?1500:500);
+  const was=G.pts-pts,ms=r?Math.round(1100+pts*21):500;if(G.k==='dive'&&r)G.lines=DT.map(t=>[(was+t[1])*DIVE_M,t[0],t[1],TC[t[0]]]);else G.lines=null;
+  save();G.phase='move';ART.st.sonar=false;ART.st.view='mid';drawGame();scene(G.k,metres(),ms);if(r)ART.burst(innerWidth/2,innerHeight*.44,TC[r.tier[0]]);
+  if(r){G.k==='dive'?sfx.dive(Math.round(pts/25),ms/1000):sfx.climb();buzz(15)}else sfx.fall();
+  wait(()=>{G.phase='result';drawGame();if(r)sfx.prize(pts>=85?4:pts>=60?3:pts>=30?2:1)},ms+80);
 }
 function next(){
   if(G.over){G.phase='end';drawGame();return}
   if(G.mode==='endless')G.qs.push(...pick(G.k,1));
   ask();
 }
-const level=p=>{if(!p.t)return'';const n=p.t.join(',').split(',').filter(Boolean).length;return n<=30?'Hard':n<=60?'Medium':'Easy'};
 /* a small jewel in the colour of the result */
 function gem(c,col,k,pts){const g=c.getContext('2d'),n=c.width=c.height=24;g.fillStyle=col;const r=k==='dive'?[1,3,5,7,8]:[1,2,4,6,8],R=pts>=100?10:pts>=80?9:pts>=60?8:pts>=30?7:5;
   for(let y=-R;y<=R;y++)for(let x=-R;x<=R;x++){if(Math.abs(x)+Math.abs(y)>R)continue;g.globalAlpha=1;g.fillStyle=Math.abs(x)+Math.abs(y)===R?'#081428':col;g.fillRect(12+x,12+y,1,1);if(Math.abs(x)+Math.abs(y)<R){g.fillStyle=y<0&&x<0?'#fff':y>0?'#000':'#fff';g.globalAlpha=y<0&&x<0?.5:y>0?.22:.12;g.fillRect(12+x,12+y,1,1)}}g.globalAlpha=1;if(pts>=100)for(const[x,y]of[[2,3],[21,4],[3,20],[20,20]]){g.fillStyle='#fff';g.fillRect(x-1,y,3,1);g.fillRect(x,y-1,1,3)}}
+const menuIcon=icon('M1 2h9v1H1zM1 5h9v1H1zM1 8h9v1H1z');
 function drawGame(){
-  const dive=G.k==='dive',name=dive?'Krillion':'Noillirk',p=G.phase,cur=p==='move'||p==='result'?G.shown:p==='end'?null:promptNow(),n=p==='move'||p==='result'?G.i:G.i+1;
-  document.title=name+' - Krill Seeker';ART.st.lives=G.mode==='endless'?Math.max(0,G.lives):3;
-  const hud=`<div class="hud"><p class="box">${dive?'Depth':'Altitude'}<b data-m></b></p><div class="box mid">${G.mode==='endless'?`<span>Prompt ${n}</span>`:`<div class="sqs" aria-hidden="true">${[...Array(7)].map((_,i)=>{const l=G.log[i];return `<i class="${i===n-1&&p!=='end'?'now':''}" ${l?`style="background:${TC[l.n]||'#5a3a4d'}"`:''}></i>`}).join('')}</div><span>${p==='end'?'Complete':`Prompt ${Math.min(7,n)} of 7`}</span>`}</div><div class="right">${speaker()}<button id="quit">Quit</button></div></div>`;
-  const ruler='<div class="ruler" aria-hidden="true"><b data-m></b></div>';
+  const dive=G.k==='dive',name=dive?'Krillion':'Noillirk',p=G.phase,cur=p==='move'||p==='result'?G.shown:p==='end'?null:promptNow(),n=p==='move'||p==='result'?G.i:G.i+1,of=G.mode==='endless'?`Prompt ${n}`:`Prompt ${Math.min(7,n)} of 7`;
+  document.title=name+' - Krill Seeker';ART.st.lives=G.mode==='endless'?Math.max(0,G.lives):3;if(p==='result')ART.st.view='mid';
+  const sq=G.mode==='endless'?'':`<div class="sqs" aria-hidden="true">${[...Array(7)].map((_,i)=>{const l=G.log[i];return `<i class="${i===n-1&&p!=='end'?'now':''}" ${l&&!(i===n-1&&p==='move')?`style="background:${TC[l.n]||'#4a3346'}"`:''}></i>`}).join('')}</div>`;
+  const pts=p==='move'?G.pts-(G.last?G.last.tier[1]:0):G.pts;
+  const hud=dive?`<div class="hud"><p class="box cut">Depth<b data-m></b></p><div class="mid">${sq}<span class="of">${p==='end'?'Complete':of}</span></div><p class="box cut score">Score<b>${pts}</b></p></div><div class="under"><button class="sq" id="quit" aria-label="Leave this dive">${menuIcon}</button>${speaker()}</div>`
+    :`<div class="hud"><p class="box">Altitude<b data-m></b></p><div class="box mid">${sq}<span>${p==='end'?'Complete':of}</span></div><div class="right">${speaker()}<button id="quit">Quit</button></div></div>`;
+  const side='<div class="side" aria-hidden="true"></div>';
   let h='';
-  if(p==='count'||p==='ask')h=`${ruler}<div class="spot"></div>
-    <div class="ask"><p class="lv">${esc([G.theme&&!cur.cat?G.theme:cur.cat,level(cur)].filter(Boolean).join(' · '))}</p><h2>${esc(cur.q)}</h2><p class="tip">${dive?'▼ rarer answers sink deeper ▼':'▲ common answers climb higher ▲'}</p></div>
-    ${p==='count'?'<p class="say count" role="status">Clock starting in <b>3</b></p>':`<p class="say" role="status"></p>`}
-    <form id="play"><div class="dial" aria-hidden="true">${Math.ceil(G.left)}</div><input id="guess" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="80" aria-label="Your answer" placeholder="Type one answer…"><div class="btns"><button type="button" class="pass" id="pass">Pass</button><button class="${dive?'main':'pink'}" id="lock">${dive?'Dive':'Climb'}</button></div></form>`;
-  if(p==='move')h=`${ruler}<div class="flown"><span>${esc(G.last?G.last.name:'No answer')}</span></div><div class="spot"></div>`;
+  if(p==='count'||p==='ask')h=`${side}<div class="gap"></div>
+    <div class="ask cut"><p class="lv">${dive?of:esc([G.theme&&!cur.cat?G.theme:cur.cat].filter(Boolean).join(''))||of}</p><h2>${esc(cur.q)}</h2><p class="tip">${dive?'▼ rarer answers sink deeper ▼':'▲ common answers climb higher ▲'}</p></div><div class="spot"></div>
+    ${p==='count'?'<p class="say count" role="status">clock starting in <b>3</b></p>':`<p class="say" role="status"></p>`}
+    <form id="play"><div class="dial" aria-hidden="true"><b>${Math.ceil(G.left)}</b></div><div class="in"><input id="guess" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="80" aria-label="Your answer" placeholder="type one answer…"><i class="time"></i></div><button type="button" id="pass">Pass</button><button id="lock">${dive?'Dive':'Climb'}</button></form>`;
+  if(p==='move'){const t=G.last?TC[G.last.tier[0]]:'#93a7c9';h=`${side}<div class="spot"></div><div class="flown" style="--tc:${t}"><span class="cut">${G.last?`“${esc(G.last.name)}” ${dive?'▼':'▲'}`:'no answer'}</span></div>`}
   if(p==='result'){
-    const r=G.last,q=G.shown,tc=r?TC[r.tier[0]]:'#8fa3bf',lit=r?{10:1,15:1,30:2,60:4,85:5,100:6,64:5,32:4,16:3,8:2,4:1}[r.tier[1]]:0;let more='';
+    const r=G.last,q=G.shown,tc=r?TC[r.tier[0]]:'#93a7c9',lit=r?{10:1,15:1,30:2,60:4,85:5,100:6,64:5,32:4,16:3,8:2,4:1}[r.tier[1]]:0;let more='';
     if(dive){const rest=q.t.map((l,i)=>[i,items(l).map(a=>a[0]).filter(x=>x!==r?.name)]);more=`<details class="fold"><summary>Rare answers to remember</summary><ul class="chips">${[...shuffle(rest[4][1]).slice(0,7),...shuffle(rest[3][1]).slice(0,7)].map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`}
-    else more=`<details class="fold" ${innerHeight>700?'open':''}><summary>The board</summary><ol class="board">${items(q.b).map((a,i)=>`<li class="${r&&r.place===i?'me':''}" style="--w:${[100,78,68,60,46,40,35,31,28][i]}%"><span>${i+1}. ${esc(a[0])}</span><span>${climbTier(i)[1]}</span></li>`).join('')}</ol></details>`;
-    h=`<div class="spot"></div><div class="over" style="--tc:${tc}"><div class="in"><canvas class="gem" aria-hidden="true"></canvas><h2 class="tier">${esc(r?r.tier[0]:dive?'No answer':'No lift')}</h2>
-    <div class="meter"><span>${dive?'Common':'Rare'}</span><div>${[1,2,3,4,5,6].map(i=>`<i class="${i<=lit?'lit':''}"></i>`).join('')}</div><span>${dive?'Rare':'Common'}</span></div>
-    <p class="ans">${esc(r?r.name:'Passed')}</p>${r?`<p class="got">+${r.tier[1]} · ${num(r.tier[1]*unit(G.k))} m ${dive?'deeper':'higher'}</p>`:''}<p class="why">${esc(r?(r.own?'Counted on your word.':r.tier[2])+(r.judged?' Judged by Claude.':''):G.mode==='endless'?`A balloon popped. ${G.lives} left.`:'You stay where you are.')}</p>
-    <button class="${dive?'main':'pink'}" id="next">${G.over?'See how you did':'Next ▸'}</button>${more}</div></div>`;
+    else more=`<details class="fold"><summary>See the board</summary><ol class="board">${items(q.b).map((a,i)=>`<li class="${r&&r.place===i?'me':''}" style="--w:${[100,78,68,60,46,40,35,31,28][i]}%"><span>${i+1}. ${esc(a[0])}</span><span>${climbTier(i)[1]}</span></li>`).join('')}</ol></details>`;
+    h=`${side}<div class="tint" style="--tc:${tc}"></div><div class="spot over-spot"></div><div class="res" style="--tc:${tc}"><canvas class="gem" aria-hidden="true"></canvas><h2 class="tier">${esc(r?r.tier[0]:dive?'No answer':'No lift')}</h2>
+    ${dive?'':`<div class="meter"><span>Rare</span>${[1,2,3,4,5,6].map(i=>`<i class="${i<=lit?'lit':''}"></i>`).join('')}<span>Common</span></div>`}
+    <p class="ans">${r?`“${esc(r.name)}”`:'passed'}</p>${r?`<p class="got"><b>+${r.tier[1]} pts</b> · ${dive?'sink':'up'} ${num(r.tier[1]*unit(G.k))}m</p>`:''}<p class="why">${esc(r?r.tier[2]+(r.checked?' Checked.':''):G.mode==='endless'?`A balloon popped. ${G.lives} left.`:'You stay where you are.')}</p>
+    <button class="go" id="next">${G.over?'See how you did':dive?'Descend ▼':'Next ▸'}</button>${more}</div>`;
   }
   if(p==='end'){
     const m=metres(),mark=[...MARKS[G.k]].reverse().find(x=>m>=x[0]);
-    h=`<div class="over"><div class="in"><p class="why">${G.mode==='daily'?`${dive?'Dive':'Climb'} #${dayNo(G.date)}`:G.theme?esc(G.theme):G.mode==='endless'?'Endless':dive?'Unlimited':'Classic'}</p><h2 class="total">${num(m)}m</h2><p style="margin-top:14px">${esc(mark[1])}.${G.record&&G.pts?' <b style="color:var(--gold);font-weight:400">New record.</b>':''}</p>
-    <table class="log">${G.log.map(l=>`<tr style="--tc:${TC[l.n]||'#8fa3bf'}"><td>${esc(l.a||'Passed')}<small>${esc(l.q)}</small></td><td>+${l.p}<small>${esc(l.n)}</small></td></tr>`).join('')}</table>
-    <div class="row" style="justify-content:center;margin-top:6px"><button class="${dive?'main':'pink'}" data-play="${G.k}-${G.mode==='endless'?'endless':'free'}">Play another</button><button class="main" id="copy">Copy result</button></div><button class="text" id="quit2">Back to ${name}</button></div></div>`;
+    h=`<div class="over"><div class="in"><p class="why">${G.mode==='daily'?`${dive?'Dive':'Climb'} #${dayNo(G.date)}`:G.theme?esc(G.theme):G.mode==='endless'?'Endless':dive?'Unlimited':'Classic'}</p><h2 class="total">${num(m)}m</h2><p class="ans">${esc(mark[1])}.${G.record&&G.pts?' <b style="color:var(--gold);font-weight:400">New record.</b>':''}</p>
+    <table class="log">${G.log.map(l=>`<tr style="--tc:${TC[l.n]||'#93a7c9'}"><td>${esc(l.a||'Passed')}<small>${esc(l.q)}</small></td><td>+${l.p}<small>${esc(l.n)}</small></td></tr>`).join('')}</table>
+    <button class="go" data-play="${G.k}-${G.mode==='endless'?'endless':'free'}">Play another</button><div class="row" style="justify-content:center;margin-top:12px"><button id="copy">Copy result</button><button id="quit2">Back to ${name}</button></div></div></div>`;
   }
-  app.innerHTML=`<section id="game" class="${G.k}">${hud}${h}</section>`;
+  app.innerHTML=`<section id="game" class="${G.k} at-${p}">${hud}${h}</section>`;
   const c=$('.gem');if(c)gem(c,G.last?TC[G.last.tier[0]]:'#5d6f8c',G.k,G.last?.tier[1]||0);
   if(p==='count'||p==='ask'){const f=$('#guess');f.focus({preventScroll:true});window.AndroidApp?.keyboard?.();live()}else if(p==='result')$('#next').focus({preventScroll:true});
   scrollTo(0,0);
@@ -338,7 +563,7 @@ function topic(id){
   document.title=t.name+' - Krill Seeker';const has=t.cards.some((c,i)=>deepOf({t,c,i}));
   app.innerHTML=`<div class="page"><header class="head"><div class="wrap"><button class="text" data-go="talk">◂ All fields</button><h1>${esc(t.name)}</h1><p>For when you meet ${esc(t.who)}, or just want to sound like one.</p><div class="row">${sample?`<button class="main" data-go="practice-${esc(id)}">Practise the chat</button>`:''}<button class="${sample?'':'main'}" data-go="quiz-${esc(id)}">Test me</button></div>${has?segs():''}</div></header>
   <div class="wrap body cols"><div>${t.base?`<section class="base"><h2>The field in a minute</h2><ol>${t.base.map(b=>`<li>${esc(b)}</li>`).join('')}</ol></section>`:''}<div id="cards">${t.cards.map((c,i)=>card({t,c,i,id:t.id+':'+i})).join('')}</div></div>
-  <aside class="side"><section><h3>Words to use</h3><dl style="margin:0">${t.words.map(w=>`<dt>${esc(w[0])}</dt><dd>${esc(w[1])}</dd>`).join('')}</dl></section><section><h3>Don't say</h3><p>${esc(t.avoid)}</p></section>
+  <aside class="side-list"><section><h3>Words to use</h3><dl style="margin:0">${t.words.map(w=>`<dt>${esc(w[0])}</dt><dd>${esc(w[1])}</dd>`).join('')}</dl></section><section><h3>Don't say</h3><p>${esc(t.avoid)}</p></section>
   ${t.made?`<section><p class="note">Claude wrote this one${t.checked?' using web search':' from memory'}. Check a fact before you lean on it.</p><button class="text" id="drop" data-id="${esc(id)}">Delete this field</button></section>`:''}</aside></div></div>`;
 }
 function saved(){
@@ -422,6 +647,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(b.id!=='lock'&&b.id!=='mute')sfx.tap();
   if(d.go)return go(d.go);
   if(d.play){const[k,m]=d.play.split('-');return play(k,m)}
+  if(d.mode){climbMode=d.mode;return home('climb')}
   if(d.pack)return play(d.k,'pack',{cat:d.pack});
   if(d.day)return play(d.k,'daily',{date:d.day});
   if(d.level){S.level=d.level;save();const wk=NEWS.find(w=>w.id===location.hash.slice(1)),id=location.hash.slice(7),t=allTopics().find(t=>t.id===id);for(const x of $$('[data-level]'))x.setAttribute('aria-pressed',x.dataset.level===S.level);if(wk)$('#cards').innerHTML=weekCards(wk);else if(t)$('#cards').innerHTML=t.cards.map((c,i)=>card({t,c,i,id:id+':'+i})).join('');return}
@@ -435,8 +661,6 @@ document.addEventListener('click',e=>{
     case'quit':case'quit2':return leave();
     case'next':return next();
     case'pass':if(G?.phase==='ask'&&!G.wait)settle(null);return;
-    case'claim':{const q=promptNow().q;S.extra[q]=[...(S.extra[q]||[]),G.claim];return settle({name:G.claim,tier:DT[2],own:true})}
-    case'float':return settle({name:$('#guess').value.trim().slice(0,80)||'Something odd',tier:OFF.treetop});
     case'flip':quiz.open=true;return drawQuiz();
     case'again':return startQuiz(quiz.id);
     case'any':{const l=allCards();return go('topic-'+l[Math.floor(Math.random()*l.length)].t.id)}
@@ -460,7 +684,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)ac?.suspend
 const hot=window.claude?.hot;
 const boot=d=>{
   looks();route();
-  if(d?.G){$('#stage').hidden=false;tabs('');G=d.G;if(d.theme&&G.set)G.set.theme=d.theme;G.wait=false;scene(G.k,metres(),true);if(G.phase==='ask'||G.phase==='count'){G.phase='ask';drawGame();$('#play').classList.add('live');$('#guess').value=d.v||'';live();runClock()}else{if(G.phase==='move')G.phase='result';drawGame()}}
+  if(d?.G){$('#stage').hidden=false;tabs('');G=d.G;if(d.theme&&G.set)G.set.theme=d.theme;G.wait=false;scene(G.k,metres());if(G.phase==='ask'||G.phase==='count'){G.phase='ask';drawGame();$('#play').classList.add('live');$('#guess').value=d.v||'';live();runClock()}else{if(G.phase==='move')G.phase='result';drawGame()}}
   connect();connectClaude();
   if(inApp){window.AndroidApp.started();if(localStorage.getItem('krill-updated')){localStorage.removeItem('krill-updated');upd.m='Updated. You have the newest version.';if(NEWS[0])go(NEWS[0].id)}else window.AndroidApp.check()}
 };
